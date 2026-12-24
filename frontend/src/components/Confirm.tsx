@@ -2,7 +2,7 @@
 // remove and confirms first" — docs-initial-build/04-frontend.md § Entry area) and by
 // End game.
 
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 
 interface ConfirmProps {
   message: string;
@@ -16,9 +16,10 @@ interface ConfirmProps {
 
 export function Confirm({ message, warning, confirmLabel = 'Confirm', cancelLabel = 'Cancel', danger, onConfirm, onCancel }: ConfirmProps) {
   // The autofocus attribute is ignored once the page already has focus, which
-  // it does after the click that opened this dialog.
+  // it does after the click that opened this dialog. Layout effect, so no
+  // keypress can land before focus moves.
   const cancelButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (warning) cancelButton.current?.focus();
   }, []);
 

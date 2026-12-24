@@ -2,6 +2,7 @@
 // discarder and 包 liable-player pickers in EntryBar.tsx — one click each,
 // not a <select> (docs-initial-build/04-frontend.md § Entry area).
 
+import { initials, initialsBackground } from '../avatar.ts';
 import type { Seat } from '../types.ts';
 
 interface PlayerPickerProps {
@@ -10,14 +11,6 @@ interface PlayerPickerProps {
   value: number | null;
   onSelect: (playerId: number) => void;
   label?: string;
-}
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0] ?? '';
-  const second = parts[1];
-  if (parts.length <= 1) return first.slice(0, 2).toUpperCase() || '?';
-  return `${first.charAt(0)}${(second ?? '').charAt(0)}`.toUpperCase();
 }
 
 export function PlayerPicker({ seats, exclude, value, onSelect, label }: PlayerPickerProps) {
@@ -39,7 +32,11 @@ export function PlayerPicker({ seats, exclude, value, onSelect, label }: PlayerP
             >
               <span class="player-btn-avatar">
                 <img src={seat.player.avatar_url} alt="" />
-                {isDefault && <span class="player-btn-initials">{initials(seat.player.name)}</span>}
+                {isDefault && (
+                  <span class="player-btn-initials" style={{ background: initialsBackground(seat.player.color) }}>
+                    {initials(seat.player.name)}
+                  </span>
+                )}
               </span>
               <span class="player-btn-name">{seat.player.name}</span>
             </button>

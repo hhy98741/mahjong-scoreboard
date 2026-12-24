@@ -3,6 +3,7 @@
 // the deal. All four winds always render, including at empty chairs — never
 // derive which sides are empty from player_count, read it from seats[].chair.
 
+import { initials, initialsBackground } from '../avatar.ts';
 import { roundLabel, t, windGlyph } from '../i18n/terms.ts';
 import type { Lang } from '../i18n/terms.ts';
 import type { Seat } from '../types.ts';
@@ -47,14 +48,6 @@ const EDGES: Record<Chair, readonly [readonly [number, number], readonly [number
   2: [V_BOTTOM, V_RIGHT], // lower-right
   3: [V_RIGHT, V_TOP], // upper-right
 };
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0] ?? '';
-  const second = parts[1];
-  if (parts.length <= 1) return first.slice(0, 2).toUpperCase() || '?';
-  return `${first.charAt(0)}${(second ?? '').charAt(0)}`.toUpperCase();
-}
 
 export function SeatingDiamond(props: SeatingDiamondProps) {
   const { seats, playerCount, dealerWindIndex, roundWind, dealInRound, lang } = props;
@@ -130,9 +123,12 @@ export function SeatingDiamond(props: SeatingDiamondProps) {
                       clip-path={`url(#avatar-clip-${chair})`}
                     />
                     {seat.player.avatar_url === '/default.svg' && (
-                      <text class="avatar-initials" x={nx} y={ny} style={{ fill: seat.player.color }}>
-                        {initials(seat.player.name)}
-                      </text>
+                      <>
+                        <circle cx={nx} cy={ny} r={26} style={{ fill: initialsBackground(seat.player.color) }} />
+                        <text class="avatar-initials" x={nx} y={ny} style={{ fill: seat.player.color }}>
+                          {initials(seat.player.name)}
+                        </text>
+                      </>
                     )}
                     {chair === 0 && (
                       // Static reference point for the whole game — stacked

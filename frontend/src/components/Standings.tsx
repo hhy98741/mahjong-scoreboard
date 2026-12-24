@@ -4,6 +4,7 @@
 // docs-initial-build/04-frontend.md § Standings.
 
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { initials, initialsBackground } from '../avatar.ts';
 import type { Hand, Seat } from '../types.ts';
 
 interface StandingsProps {
@@ -12,14 +13,6 @@ interface StandingsProps {
   startingPoints: number;
   isOver: boolean;
   showPoints: boolean;
-}
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0] ?? '';
-  const second = parts[1];
-  if (parts.length <= 1) return first.slice(0, 2).toUpperCase() || '?';
-  return `${first.charAt(0)}${(second ?? '').charAt(0)}`.toUpperCase();
 }
 
 export function Standings({ seats, hands, startingPoints, isOver, showPoints }: StandingsProps) {
@@ -76,7 +69,7 @@ export function Standings({ seats, hands, startingPoints, isOver, showPoints }: 
               <span class="standings-avatar" style={{ '--player-color': seat.player.color } as Record<string, string>}>
                 <img src={seat.player.avatar_url} alt="" />
                 {isDefault && (
-                  <span class="avatar-initials-overlay" style={{ color: seat.player.color }}>
+                  <span class="avatar-initials-overlay" style={{ color: seat.player.color, background: initialsBackground(seat.player.color) }}>
                     {initials(seat.player.name)}
                   </span>
                 )}

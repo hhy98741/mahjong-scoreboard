@@ -3,6 +3,8 @@
 // type=file>. Shared by Setup's player cards and Profile's "My player"
 // section, both of which edit the same Player.avatar_url.
 
+import { initials, initialsBackground } from '../avatar.ts';
+
 interface AvatarEditorProps {
   id: string;
   avatarUrl: string;
@@ -14,14 +16,6 @@ interface AvatarEditorProps {
   onRemove: () => void;
 }
 
-export function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0] ?? '';
-  const second = parts[1];
-  if (parts.length <= 1) return first.slice(0, 2).toUpperCase() || '?';
-  return `${first.charAt(0)}${(second ?? '').charAt(0)}`.toUpperCase();
-}
-
 export function AvatarEditor({ id, avatarUrl, preview, color, name, busy, onFileChange, onRemove }: AvatarEditorProps) {
   const isDefault = avatarUrl === '/default.svg';
 
@@ -29,7 +23,11 @@ export function AvatarEditor({ id, avatarUrl, preview, color, name, busy, onFile
     <div class="avatar-editor">
       <span class="player-card-avatar" style={{ '--player-color': color } as Record<string, string>}>
         <img src={preview ?? avatarUrl} alt="" />
-        {!preview && isDefault && <span class="player-card-initials">{initials(name)}</span>}
+        {!preview && isDefault && (
+          <span class="player-card-initials" style={{ background: initialsBackground(color) }}>
+            {initials(name)}
+          </span>
+        )}
       </span>
 
       {!preview && !isDefault && (

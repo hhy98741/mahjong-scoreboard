@@ -3,7 +3,8 @@
 // live payout preview, fill helpers, duplicate).
 
 import { useEffect, useState } from 'preact/hooks';
-import { AvatarEditor, initials } from '../components/AvatarEditor.tsx';
+import { initials, initialsBackground } from '../avatar.ts';
+import { AvatarEditor } from '../components/AvatarEditor.tsx';
 import { Confirm } from '../components/Confirm.tsx';
 import { PasswordRequirements } from '../components/PasswordRequirements.tsx';
 import { api, ApiError } from '../api.ts';
@@ -236,7 +237,11 @@ function PlayerCard({ player, editing, onEdit, onDone, onSaved, users }: PlayerC
       <button type="button" class={`player-card${player.is_active ? '' : ' retired'}`} onClick={onEdit}>
         <span class="player-card-avatar" style={{ '--player-color': player.color } as Record<string, string>}>
           <img src={player.avatar_url} alt="" />
-          {player.avatar_url === '/default.svg' && <span class="player-card-initials">{initials(player.name)}</span>}
+          {player.avatar_url === '/default.svg' && (
+            <span class="player-card-initials" style={{ background: initialsBackground(player.color) }}>
+              {initials(player.name)}
+            </span>
+          )}
         </span>
         <span class="player-card-name">{player.name}</span>
         <span class="player-card-swatch" style={{ background: player.color }} />
