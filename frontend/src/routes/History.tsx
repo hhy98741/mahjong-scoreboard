@@ -6,7 +6,8 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError } from '../api.ts';
-import { lang } from '../store.ts';
+import { lang, session } from '../store.ts';
+import { Confirm } from '../components/Confirm.tsx';
 import { StatsFilterBar } from '../components/StatsFilterBar.tsx';
 import { gameStatusLabel } from '../types.ts';
 import type { FeederStats, FlowMatrix, GameSummary, HandRecord, LeaderboardRow, RecordsBoard, SeatLuckRow, StatsFilters, WinTypeStats } from '../types.ts';
@@ -31,12 +32,14 @@ export function History() {
   const [filters, setFilters] = useState<StatsFilters>({ player_count: 'all', include_abandoned: true });
   const [lastSessionStart, setLastSessionStart] = useState<string | null>(null);
 
-  useEffect(() => {
+  function loadLastSession(): void {
     api
       .games({ limit: 1 })
       .then((rows) => setLastSessionStart(rows[0]?.started_at ?? null))
       .catch(() => {});
-  }, []);
+  }
+
+  useEffect(loadLastSession, []);
 
   return (
     <div class="history-page">
@@ -71,7 +74,7 @@ export function History() {
 
       <div class="history-body">
         <StatsFilterBar value={filters} onChange={setFilters} lastSessionStart={lastSessionStart} />
-        {tab === 'games' && <GamesTab filters={filters} />}
+        {tab === 'games' && <GamesTab filters={filters} onDeleted={loadLastSession} />}
         {tab === 'leaderboard' && <LeaderboardTab filters={filters} />}
         {tab === 'flow' && <FlowTab filters={filters} />}
         {tab === 'seats' && <SeatsTab filters={filters} />}
@@ -101,7 +104,16 @@ function duration(startedAt: string, endedAt: string | null): string {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
-function GamesTab({ filters }: { filters: StatsFilters }) {
+function gameWhen(game: GameSummary): string {
+  const d = new Date(game.started_at);
+  return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+function GamesTab({ filters, onDeleted }: { filters: StatsFilters; onDeleted: () => void }) {
+  const isAdmin = session.value?.is_admin ?? false; // the API enforces this too
+  const [deleteTarget, setDeleteTarget] = useState<GameSummary | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [games, setGames] = useState<GameSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -126,52 +138,90 @@ function GamesTab({ filters }: { filters: StatsFilters }) {
     };
   }, [filters.from, filters.to, filters.player_count]);
 
+  async function deleteGame(game: GameSummary): Promise<void> {
+    setDeleteTarget(null);
+    setDeletingId(game.id);
+    setDeleteError(null);
+    try {
+      await api.deleteGame(game.id);
+      setGames((prev) => prev && prev.filter((g) => g.id !== game.id));
+      onDeleted();
+    } catch (err) {
+      setDeleteError(err instanceof ApiError ? err.message : 'Failed to delete game.');
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   if (error) return <p class="form-error">{error}</p>;
   if (games === null) return <p class="text-dim">Loading…</p>;
   if (games.length === 0) return <p class="text-dim">No games in this range.</p>;
 
   return (
-    <ul class="game-list">
-      {games.map((game) => {
-        // A running game keeps its points a secret here too (D31): seat
-        // order and hands won, no leader and no margin.
-        const inProgress = game.status === 'in_progress';
-        const summary = inProgress ? null : summarizeMargin(game);
-        const ordered = inProgress ? game.seats : [...game.seats].sort((a, b) => b.total - a.total);
-        return (
-          <li class="game-card" key={game.id}>
-            <div class="game-card-header">
-              <span class="game-card-date">
-                {new Date(game.started_at).toLocaleDateString()}{' '}
-                {new Date(game.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </span>
-              {game.name && <span class="game-card-name">{game.name}</span>}
-              <span class={`game-status-badge game-status-${game.status}`}>{gameStatusLabel(game.status)}</span>
-            </div>
-            <div class="game-card-seats">
-              {ordered.map((seat, i) => (
-                <span key={seat.player.id} class={`game-card-seat ${!inProgress && i === 0 ? 'winner' : ''}`} style={{ color: seat.player.color }}>
-                  {seat.player.name} · {seat.hands_won} won{!inProgress && ` (${game.starting_points + seat.total})`}
+    <>
+      {deleteError && <p class="form-error">{deleteError}</p>}
+      <ul class="game-list">
+        {games.map((game) => {
+          // A running game keeps its points a secret here too (D31): seat
+          // order and hands won, no leader and no margin.
+          const inProgress = game.status === 'in_progress';
+          const summary = inProgress ? null : summarizeMargin(game);
+          const ordered = inProgress ? game.seats : [...game.seats].sort((a, b) => b.total - a.total);
+          return (
+            <li class="game-card" key={game.id}>
+              <div class="game-card-header">
+                <span class="game-card-date">
+                  {gameWhen(game)}
                 </span>
-              ))}
-            </div>
-            <div class="game-card-footer">
-              <span>{game.player_count} players</span>
-              <span>{duration(game.started_at, game.ended_at)}</span>
-              {summary && <span>{summary.winnerName} won by {summary.margin}</span>}
-            </div>
-            <div class="game-card-actions">
-              <a href={`#/history/game/${game.id}`} class="game-card-action">
-                Report
-              </a>
-              <a href={`#/game/${game.id}`} class="game-card-action">
-                Board
-              </a>
-            </div>
-          </li>
-        );
-      })}
-    </ul>
+                {game.name && <span class="game-card-name">{game.name}</span>}
+                <span class={`game-status-badge game-status-${game.status}`}>{gameStatusLabel(game.status)}</span>
+              </div>
+              <div class="game-card-seats">
+                {ordered.map((seat, i) => (
+                  <span key={seat.player.id} class={`game-card-seat ${!inProgress && i === 0 ? 'winner' : ''}`} style={{ color: seat.player.color }}>
+                    {seat.player.name} · {seat.hands_won} won{!inProgress && ` (${game.starting_points + seat.total})`}
+                  </span>
+                ))}
+              </div>
+              <div class="game-card-footer">
+                <span>{game.player_count} players</span>
+                <span>{duration(game.started_at, game.ended_at)}</span>
+                {summary && <span>{summary.winnerName} won by {summary.margin}</span>}
+              </div>
+              <div class="game-card-actions">
+                {isAdmin && (
+                  <button
+                    type="button"
+                    class="game-card-action game-card-delete"
+                    disabled={deletingId === game.id}
+                    onClick={() => setDeleteTarget(game)}
+                  >
+                    Delete
+                  </button>
+                )}
+                <a href={`#/history/game/${game.id}`} class="game-card-action">
+                  Report
+                </a>
+                <a href={`#/game/${game.id}`} class="game-card-action">
+                  Board
+                </a>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {deleteTarget && (
+        <Confirm
+          message={`Delete the ${deleteTarget.status === 'in_progress' ? 'game in progress' : 'game'} from ${gameWhen(deleteTarget)} with ${deleteTarget.seats.map((s) => s.player.name).join(', ')}?`}
+          warning="This can't be undone. All of its hands and scores will be permanently removed, including from the leaderboard and player stats."
+          confirmLabel="Delete game"
+          danger
+          onConfirm={() => void deleteGame(deleteTarget)}
+          onCancel={() => setDeleteTarget(null)}
+        />
+      )}
+    </>
   );
 }
 

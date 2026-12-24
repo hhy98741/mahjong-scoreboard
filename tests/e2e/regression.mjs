@@ -425,6 +425,45 @@ async function checkInProgressCard(page, gameId) {
   await page.waitForSelector('.standings-row');
 }
 
+// The History delete button, on a game started "by accident": Cancel keeps it,
+// confirming removes it (and only it), and non-admins never see the button.
+async function checkDeleteGame(page, gameId, otherIds) {
+  const cardOf = (id) => page.locator('.game-card', { has: page.locator(`a[href="#/history/game/${id}"]`) });
+  await page.click('a:has-text("History")');
+  await cardOf(gameId).waitFor();
+
+  await cardOf(gameId).locator('.game-card-delete').click();
+  const dialog = await page.locator('.confirm-card').innerText();
+  check('delete game: dialog warns it is permanent', dialog.includes("can't be undone"), dialog);
+  const focused = await page.evaluate(() => document.activeElement?.textContent?.trim());
+  check('delete game: Cancel is the default button', focused === 'Cancel', `focused "${focused}"`);
+  await page.click('.confirm-card button:has-text("Cancel")');
+  check('delete game: cancel keeps the game', (await apiFetch(page, 'GET', `/api/games/${gameId}`)).ok, '');
+
+  await cardOf(gameId).locator('.game-card-delete').click();
+  const [resp] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes(`/api/games/${gameId}`) && r.request().method() === 'DELETE'),
+    page.click('.confirm-card button:has-text("Delete game")'),
+  ]);
+  check('delete game: request succeeded', resp.ok(), String(resp.status()));
+  await cardOf(gameId).waitFor({ state: 'detached' });
+  check('delete game: gone from the API', (await apiFetch(page, 'GET', `/api/games/${gameId}`)).status === 404, '');
+  for (const id of otherIds) check(`delete game: game ${id} still listed`, (await cardOf(id).count()) === 1, '');
+
+  const asPlayer = async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    await route.fulfill({ response: res, json: { ...json, data: { ...json.data, is_admin: false } } });
+  };
+  await page.route('**/api/auth/me', asPlayer);
+  await page.reload();
+  await cardOf(otherIds[0]).waitFor();
+  check('delete game: hidden from non-admins', (await page.locator('.game-card-delete').count()) === 0, '');
+  await page.unroute('**/api/auth/me', asPlayer);
+  await page.reload();
+  await cardOf(otherIds[0]).waitFor();
+}
+
 async function checkHistoryReports(page, players, gameIds) {
   await page.click('a:has-text("History")');
   await page.waitForSelector('.history-page');
@@ -716,6 +755,18 @@ async function main() {
     api = await assertGameState(page, g3, 'game3 after redo of completing hand', { awaitingReveal: true });
     await page.click('.last-hand-card button:has-text("End game")');
     check('game3: re-completed', api.state.is_complete === true && api.game.status === 'completed', JSON.stringify(api.state));
+
+    // ---------------------------------------------- Delete an accidental game
+    console.log('\n=== Delete a game in progress from History ===');
+    await goHome(page);
+    const accidental = await startGame(page, {
+      playerCount: 2,
+      seats: [
+        { chair: 0, name: names.ann },
+        { chair: 2, name: names.ben },
+      ],
+    });
+    await checkDeleteGame(page, accidental, Object.values(gameIds));
 
     // -------------------------------------------------------------- Reports
     console.log('\n=== History / Tier 1 reports ===');

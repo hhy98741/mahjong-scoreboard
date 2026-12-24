@@ -165,6 +165,18 @@
   color: var(--accent);
 }
 
+/* Kept apart from Report/Board so it isn't hit by accident. */
+.game-card-delete {
+  margin-right: auto;
+  background: none;
+  color: var(--text-dim);
+}
+
+.game-card-delete:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
 /* ---------------------------------------------------------------- tables */
 
 .table-scroll {

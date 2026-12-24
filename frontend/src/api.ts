@@ -173,6 +173,9 @@ export const api = {
   endGame: (gameId: number, status: Extract<GameStatus, 'completed' | 'abandoned'>): Promise<GameStatePayload> =>
     request('POST', `/api/games/${gameId}/end`, { status }),
 
+  // Admin only, permanent.
+  deleteGame: (gameId: number): Promise<null> => request('DELETE', `/api/games/${gameId}?confirm=1`),
+
   leaderboard: (filters?: StatsFilters): Promise<LeaderboardRow[]> => request('GET', `/api/stats/leaderboard${statsQuery(filters)}`),
   playerStats: (id: number, filters?: StatsFilters): Promise<PlayerStats> => request('GET', `/api/stats/players/${id}${statsQuery(filters)}`),
   flow: (filters?: StatsFilters): Promise<FlowMatrix> => request('GET', `/api/stats/flow${statsQuery(filters)}`),

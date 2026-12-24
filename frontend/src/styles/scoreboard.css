@@ -572,6 +572,12 @@
   font-size: 1.05rem;
 }
 
+.confirm-warning {
+  margin-top: 0.75rem;
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .last-hand-card:focus {
   outline: none;
 }
