@@ -35,7 +35,7 @@ export const TERMS = {
   win: { en: 'Win', zh: '食糊', jyutping: 'sik6 wu2' },
   selfPick: { en: 'Self-pick', zh: '自摸', jyutping: 'zi6 mo1' },
   discard: { en: 'Discard', zh: '出銃', jyutping: 'ceot1 cung3' },
-  draw: { en: 'Draw', zh: '黃莊', jyutping: 'wong4 zong1' },
+  draw: { en: 'Draw', zh: '打和', jyutping: 'daa2 wo4' },
   bao: { en: 'Pays all', zh: '包', jyutping: 'baau1' },
   penalty: { en: 'Penalty', zh: '罰', jyutping: 'fat6' },
   falseWin: { en: 'False win', zh: '詐糊', jyutping: 'zaa3 wu2' },

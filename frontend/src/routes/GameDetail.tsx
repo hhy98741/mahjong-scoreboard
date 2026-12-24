@@ -72,8 +72,8 @@ export function GameDetail({ id }: GameDetailProps) {
                 />
                 <div class="chart-legend">
                   {curve.players.map((p) => (
-                    <span key={p.id} style={{ color: p.color }}>
-                      ● {p.name}
+                    <span key={p.id}>
+                      <span style={{ color: p.color }}>●</span> {p.name}
                     </span>
                   ))}
                 </div>
@@ -84,7 +84,7 @@ export function GameDetail({ id }: GameDetailProps) {
                       <tr>
                         <th>Hand</th>
                         {curve.players.map((p) => (
-                          <th key={p.id} style={{ color: p.color }}>
+                          <th key={p.id}>
                             {p.name}
                           </th>
                         ))}

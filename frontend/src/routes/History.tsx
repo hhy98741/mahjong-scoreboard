@@ -178,7 +178,7 @@ function GamesTab({ filters, onDeleted }: { filters: StatsFilters; onDeleted: ()
               </div>
               <div class="game-card-seats">
                 {ordered.map((seat, i) => (
-                  <span key={seat.player.id} class={`game-card-seat ${!inProgress && i === 0 ? 'winner' : ''}`} style={{ color: seat.player.color }}>
+                  <span key={seat.player.id} class={`game-card-seat ${!inProgress && i === 0 ? 'winner' : ''}`}>
                     {seat.player.name} · {seat.hands_won} won{!inProgress && ` (${game.starting_points + seat.total})`}
                   </span>
                 ))}
@@ -297,7 +297,7 @@ function LeaderboardTab({ filters }: { filters: StatsFilters }) {
             return (
               <tr key={row.player.id}>
                 <td>
-                  <a href={`#/history/player/${row.player.id}`} style={{ color: row.player.color }}>
+                  <a href={`#/history/player/${row.player.id}`} class="player-link">
                     {row.player.name}
                   </a>
                 </td>
@@ -389,7 +389,7 @@ function FlowTab({ filters }: { filters: StatsFilters }) {
           <tr>
             <th class="flow-matrix-corner" />
             {players.map((p) => (
-              <th key={p.id} style={{ color: p.color }} title={p.name}>
+              <th key={p.id} title={p.name}>
                 {p.name}
               </th>
             ))}
@@ -398,7 +398,7 @@ function FlowTab({ filters }: { filters: StatsFilters }) {
         <tbody>
           {players.map((rowPlayer, i) => (
             <tr key={rowPlayer.id}>
-              <th style={{ color: rowPlayer.color }}>{rowPlayer.name}</th>
+              <th>{rowPlayer.name}</th>
               {players.map((colPlayer, j) => (
                 <td
                   key={colPlayer.id}
@@ -546,7 +546,7 @@ function RecordsTab({ filters }: { filters: StatsFilters }) {
               {record[valueKey]}
               {suffix}
             </div>
-            <div class="record-card-player" style={{ color: record.player.color }}>
+            <div class="record-card-player">
               {record.player.name}
             </div>
           </>
@@ -575,7 +575,7 @@ function RecordsTab({ filters }: { filters: StatsFilters }) {
         {data.best_night ? (
           <>
             <div class="record-card-value positive">{formatSigned(data.best_night.net_points)}</div>
-            <div class="record-card-player" style={{ color: data.best_night.player.color }}>
+            <div class="record-card-player">
               {data.best_night.player.name} · {data.best_night.date}
             </div>
           </>
@@ -593,7 +593,7 @@ function RecordsTab({ filters }: { filters: StatsFilters }) {
         {data.worst_night ? (
           <>
             <div class="record-card-value negative">{formatSigned(data.worst_night.net_points)}</div>
-            <div class="record-card-player" style={{ color: data.worst_night.player.color }}>
+            <div class="record-card-player">
               {data.worst_night.player.name} · {data.worst_night.date}
             </div>
           </>
@@ -658,7 +658,7 @@ function FeedersTab({ filters }: { filters: StatsFilters }) {
             {data.players.map((row) => (
               <tr key={row.player.id}>
                 <td>
-                  <a href={`#/history/player/${row.player.id}`} style={{ color: row.player.color }}>
+                  <a href={`#/history/player/${row.player.id}`} class="player-link">
                     {row.player.name}
                   </a>
                 </td>
@@ -748,7 +748,7 @@ function WinTypesTab({ filters }: { filters: StatsFilters }) {
             {data.players.map((row) => (
               <tr key={row.player.id}>
                 <td>
-                  <a href={`#/history/player/${row.player.id}`} style={{ color: row.player.color }}>
+                  <a href={`#/history/player/${row.player.id}`} class="player-link">
                     {row.player.name}
                   </a>
                 </td>

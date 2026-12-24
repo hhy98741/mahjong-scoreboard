@@ -55,7 +55,7 @@ export function KeyboardHelp({ onClose }: KeyboardHelpProps) {
             <Key label="B" /> toggle 包 (the whole interaction on a discard win)
           </li>
           <li>
-            <Key label="Y" /> 黃莊 Draw — records immediately
+            <Key label="Y" /> 打和 Draw — records immediately
           </li>
           <li>
             <Key label="P" /> 罰 Penalty — opens this hand's penalty modal

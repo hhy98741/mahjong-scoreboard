@@ -74,9 +74,7 @@ export function Standings({ seats, hands, startingPoints, isOver, showPoints }: 
                   </span>
                 )}
               </span>
-              <span class="standings-name" style={{ color: seat.player.color }}>
-                {seat.player.name}
-              </span>
+              <span class="standings-name">{seat.player.name}</span>
               <span class="standings-hands-won">{handsWonBy(seat.player.id)}</span>
               {showPoints && (
                 <span class={`standings-total ${seat.total < 0 ? 'negative' : 'positive'}`}>({startingPoints + seat.total})</span>

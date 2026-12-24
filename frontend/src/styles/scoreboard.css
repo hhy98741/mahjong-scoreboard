@@ -260,7 +260,7 @@
   flex: 1;
   font-size: 1.2rem;
   font-weight: 600;
-  color: var(--player-color, var(--text));
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

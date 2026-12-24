@@ -480,3 +480,8 @@
   color: var(--negative);
   border-color: var(--negative);
 }
+
+/* Player names read as plain text everywhere (D34), links included. */
+.player-link {
+  color: inherit;
+}

@@ -75,7 +75,7 @@ export function PlayerDetail({ id }: PlayerDetailProps) {
   return (
     <div class="history-page">
       <header class="top-toolbar">
-        <h1 style={player ? { color: player.color } : undefined}>{player?.name ?? `Player #${id}`}</h1>
+        <h1>{player?.name ?? `Player #${id}`}</h1>
       </header>
 
       <div class="history-body">
