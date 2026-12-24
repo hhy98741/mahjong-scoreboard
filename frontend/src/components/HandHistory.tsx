@@ -1,6 +1,6 @@
 // Beneath the standings, scrolling independently. Newest first — the API
 // already sorts descending, so no client-side sort. docs-initial-build/04-frontend.md
-// § Hand history.
+// § Hand history. `showPoints` false hides every point value (D31).
 
 import { faanLabel, t } from '../i18n/terms.ts';
 import type { Lang } from '../i18n/terms.ts';
@@ -10,9 +10,10 @@ interface HandHistoryProps {
   hands: Hand[];
   seats: Seat[];
   lang: Lang;
+  showPoints: boolean;
 }
 
-export function HandHistory({ hands, seats, lang }: HandHistoryProps) {
+export function HandHistory({ hands, seats, lang, showPoints }: HandHistoryProps) {
   const playerById = new Map(seats.map((s) => [s.player.id, s.player]));
   const nameOf = (id: number | null): string => (id === null ? '' : (playerById.get(id)?.name ?? `#${id}`));
 
@@ -23,19 +24,21 @@ export function HandHistory({ hands, seats, lang }: HandHistoryProps) {
         {hands.map((hand) => (
           <li class="hand-row" key={hand.id}>
             <span class="hand-number">#{hand.hand_number}</span>
-            {describeHand(hand, nameOf, lang)}
-            <div class="hand-deltas">
-              {seats.map((seat) => {
-                const delta = hand.scores[String(seat.player.id)] ?? 0;
-                const sign = delta < 0 ? '−' : '+';
-                return (
-                  <span key={seat.player.id} class={delta < 0 ? 'negative' : 'positive'} style={{ marginRight: '0.7em' }}>
-                    {seat.player.name} {sign}
-                    {Math.abs(delta)}
-                  </span>
-                );
-              })}
-            </div>
+            {describeHand(hand, nameOf, lang, showPoints)}
+            {showPoints && (
+              <div class="hand-deltas">
+                {seats.map((seat) => {
+                  const delta = hand.scores[String(seat.player.id)] ?? 0;
+                  const sign = delta < 0 ? '−' : '+';
+                  return (
+                    <span key={seat.player.id} class={delta < 0 ? 'negative' : 'positive'} style={{ marginRight: '0.7em' }}>
+                      {seat.player.name} {sign}
+                      {Math.abs(delta)}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
           </li>
         ))}
       </ul>
@@ -43,7 +46,7 @@ export function HandHistory({ hands, seats, lang }: HandHistoryProps) {
   );
 }
 
-function describeHand(hand: Hand, nameOf: (id: number | null) => string, lang: Lang) {
+function describeHand(hand: Hand, nameOf: (id: number | null) => string, lang: Lang, showPoints: boolean) {
   if (hand.outcome === 'draw') {
     return <span>{t('draw', lang)}</span>;
   }
@@ -51,7 +54,8 @@ function describeHand(hand: Hand, nameOf: (id: number | null) => string, lang: L
   if (hand.outcome === 'penalty') {
     return (
       <span>
-        {t('penalty', lang)} {nameOf(hand.offender_player_id)} pays {hand.penalty_per_player} each
+        {t('penalty', lang)} {nameOf(hand.offender_player_id)}
+        {showPoints && ` pays ${hand.penalty_per_player} each`}
       </span>
     );
   }

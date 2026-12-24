@@ -18,11 +18,15 @@ export function Scoreboard({ id }: ScoreboardProps) {
   const [error, setError] = useState<string | null>(null);
   const [endConfirmOpen, setEndConfirmOpen] = useState(false);
   const [ending, setEnding] = useState(false);
+  // Points stay hidden during play, like chips in a drawer (D31). Deliberately
+  // not persisted: every visit to the board starts hidden.
+  const [peeking, setPeeking] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     currentGame.value = null;
     setError(null);
+    setPeeking(false);
 
     // Every read replaces the store wholesale — never patched locally
     // (docs-initial-build/04-frontend.md § State discipline).
@@ -54,6 +58,9 @@ export function Scoreboard({ id }: ScoreboardProps) {
     return <div class="centered-page">Loading…</div>;
   }
 
+  const isOver = payload.state.is_complete || payload.game.status !== 'in_progress';
+  const showPoints = isOver || peeking;
+
   // Manual early finish (menu bar -> End game). "abandoned", not
   // "completed" — bin/verify.php asserts completed => replay says complete,
   // and a manual stop is by definition before that (.claude/memory).
@@ -74,6 +81,11 @@ export function Scoreboard({ id }: ScoreboardProps) {
       <header class="scoreboard-menu">
         <span class="game-name">{payload.game.name ?? `Game #${payload.game.id}`}</span>
         <nav>
+          {!isOver && (
+            <button type="button" aria-pressed={peeking} onClick={() => setPeeking(!peeking)}>
+              {peeking ? 'Hide points' : 'Show points'}
+            </button>
+          )}
           <button disabled={payload.game.status !== 'in_progress' || ending} onClick={() => setEndConfirmOpen(true)}>
             End game
           </button>
@@ -92,8 +104,14 @@ export function Scoreboard({ id }: ScoreboardProps) {
       </div>
 
       <div class="right-region">
-        <Standings seats={payload.seats} startingPoints={payload.game.starting_points} />
-        <HandHistory hands={payload.hands} seats={payload.seats} lang={lang.value} />
+        <Standings
+          seats={payload.seats}
+          hands={payload.hands}
+          startingPoints={payload.game.starting_points}
+          isOver={isOver}
+          showPoints={showPoints}
+        />
+        <HandHistory hands={payload.hands} seats={payload.seats} lang={lang.value} showPoints={showPoints} />
       </div>
 
       <div class="entry-region">

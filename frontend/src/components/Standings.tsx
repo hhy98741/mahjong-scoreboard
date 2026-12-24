@@ -1,13 +1,39 @@
-// Ranked by net points, highest first — the only ranking that makes sense
-// within a single game (D13). FLIP transition on rank change.
+// While the game is running: ranked by hands won, with points hidden unless
+// the table peeks. Once it is over: ranked by net points (D13, D31).
+// FLIP transition on rank change.
 // docs-initial-build/04-frontend.md § Standings.
 
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import type { Seat } from '../types.ts';
+import type { Hand, Seat } from '../types.ts';
 
 interface StandingsProps {
   seats: Seat[];
+  hands: Hand[];
   startingPoints: number;
+  isOver: boolean;
+  showPoints: boolean;
+}
+
+interface Row {
+  seat: Seat;
+  handsWon: number;
+  rank: number;
+}
+
+function rankRows(seats: Seat[], hands: Hand[], isOver: boolean): Row[] {
+  const rows = seats.map((seat) => ({
+    seat,
+    handsWon: hands.filter((h) => h.outcome === 'win' && h.winner_player_id === seat.player.id).length,
+  }));
+
+  // Stable sorts keep chair order for ties (seats already arrives
+  // chair-ordered) — breaking a hands-won tie on points would leak them.
+  if (isOver) {
+    return rows.sort((a, b) => b.seat.total - a.seat.total).map((r) => ({ ...r, rank: r.seat.rank }));
+  }
+  // Dense, like the API's points rank: ties share a rank, no gaps after.
+  const distinct = [...new Set(rows.map((r) => r.handsWon))].sort((a, b) => b - a);
+  return rows.sort((a, b) => b.handsWon - a.handsWon).map((r) => ({ ...r, rank: distinct.indexOf(r.handsWon) + 1 }));
 }
 
 function initials(name: string): string {
@@ -18,9 +44,8 @@ function initials(name: string): string {
   return `${first.charAt(0)}${(second ?? '').charAt(0)}`.toUpperCase();
 }
 
-export function Standings({ seats, startingPoints }: StandingsProps) {
-  // Stable sort keeps chair order for ties (seats already arrives chair-ordered).
-  const ordered = [...seats].sort((a, b) => b.total - a.total);
+export function Standings({ seats, hands, startingPoints, isOver, showPoints }: StandingsProps) {
+  const ordered = rankRows(seats, hands, isOver);
 
   const rowEls = useRef(new Map<number, HTMLLIElement>());
   const prevTops = useRef(new Map<number, number>());
@@ -51,9 +76,12 @@ export function Standings({ seats, startingPoints }: StandingsProps) {
 
   return (
     <div class="standings-panel">
-      <h2>Standings</h2>
+      <h2 class="standings-heading">
+        <span>{isOver ? 'Final standings' : 'Standings'}</span>
+        <span>{showPoints ? 'Hands won (points)' : 'Hands won'}</span>
+      </h2>
       <ul class="standings-list">
-        {ordered.map((seat) => {
+        {ordered.map(({ seat, handsWon, rank }) => {
           const isDefault = seat.player.avatar_url === '/default.svg';
           return (
             <li
@@ -64,7 +92,7 @@ export function Standings({ seats, startingPoints }: StandingsProps) {
                 else rowEls.current.delete(seat.player.id);
               }}
             >
-              <span class="standings-rank">{seat.rank}</span>
+              <span class="standings-rank">{rank}</span>
               <span class="standings-avatar" style={{ '--player-color': seat.player.color } as Record<string, string>}>
                 <img src={seat.player.avatar_url} alt="" />
                 {isDefault && (
@@ -76,7 +104,10 @@ export function Standings({ seats, startingPoints }: StandingsProps) {
               <span class="standings-name" style={{ color: seat.player.color }}>
                 {seat.player.name}
               </span>
-              <span class={`standings-total ${seat.total < 0 ? 'negative' : 'positive'}`}>{startingPoints + seat.total}</span>
+              <span class="standings-hands-won">{handsWon}</span>
+              {showPoints && (
+                <span class={`standings-total ${seat.total < 0 ? 'negative' : 'positive'}`}>({startingPoints + seat.total})</span>
+              )}
             </li>
           );
         })}

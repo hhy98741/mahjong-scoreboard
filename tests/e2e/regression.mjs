@@ -101,11 +101,14 @@ async function assertDiamond(page, api, label) {
     );
   }
 
-  const names = await page.$$eval('.diamond-svg text.chair-name', (nodes) => nodes.map((n) => n.textContent.trim()));
+  // Seats show initials over the default avatar (suite players never have an
+  // uploaded one), not a name label.
+  const names = await page.$$eval('.diamond-svg text.avatar-initials', (nodes) => nodes.map((n) => n.textContent.trim()));
   const occupied = [...api.seats].sort((a, b) => a.chair - b.chair);
-  check(`${label}: occupied name count`, names.length === occupied.length, `${names.length} vs ${occupied.length}`);
+  check(`${label}: occupied initials count`, names.length === occupied.length, `${names.length} vs ${occupied.length}`);
   occupied.forEach((seat, i) => {
-    check(`${label}: chair ${seat.chair} name label`, names[i] === seat.player.name, `got "${names[i]}"`);
+    const [first, second] = seat.player.name.split(' ');
+    check(`${label}: chair ${seat.chair} initials`, names[i] === `${first[0]}${second[0]}`.toUpperCase(), `got "${names[i]}"`);
   });
 
   const dealPos = (await page.locator('.deal-position').innerText()).trim();
@@ -120,33 +123,52 @@ async function assertDiamond(page, api, label) {
   check(`${label}: round label`, roundText === wantRound, `got "${roundText}" want "${wantRound}"`);
 }
 
-async function assertStandings(page, api, label) {
+function isOver(api) {
+  return api.state.is_complete || api.game.status !== 'in_progress';
+}
+
+// D31: hands won rank a running game, net points rank a finished one; points
+// are only on screen once it is over, or while peeking.
+async function assertStandings(page, api, label, showPoints) {
+  const over = isOver(api);
+  const wonBy = (seat) => api.hands.filter((h) => h.winner_player_id === seat.player.id).length;
+  const heading = await page.locator('.standings-heading span').first().textContent();
+  check(`${label}: standings heading`, heading === (over ? 'Final standings' : 'Standings'), heading);
   const rows = await page.$$eval('.standings-row', (nodes) =>
     nodes.map((n) => ({
       name: n.querySelector('.standings-name')?.textContent.trim(),
-      total: n.querySelector('.standings-total')?.textContent.trim(),
+      handsWon: n.querySelector('.standings-hands-won')?.textContent.trim(),
+      total: n.querySelector('.standings-total')?.textContent.trim() ?? null,
       rank: n.querySelector('.standings-rank')?.textContent.trim(),
     }))
   );
-  const expected = [...api.seats].sort((a, b) => b.total - a.total);
+  const expected = [...api.seats].sort((a, b) => (over ? b.total - a.total : wonBy(b) - wonBy(a)));
   check(`${label}: standings row count`, rows.length === expected.length, `${rows.length} vs ${expected.length}`);
   expected.forEach((seat, i) => {
     const row = rows[i];
     if (!row) return;
     check(`${label}: standings[${i}] name`, row.name === seat.player.name, row.name);
-    const sign = seat.total < 0 ? '−' : '+';
-    const wantTotal = `${sign}${Math.abs(seat.total)}`;
+    check(`${label}: standings[${i}] hands won`, row.handsWon === String(wonBy(seat)), row.handsWon);
+    const wantTotal = showPoints ? `(${api.game.starting_points + seat.total})` : null;
     check(`${label}: standings[${i}] total`, row.total === wantTotal, `got "${row.total}" want "${wantTotal}"`);
-    check(`${label}: standings[${i}] rank`, row.rank === String(seat.rank), row.rank);
+    const wantRank = over ? seat.rank : new Set(api.seats.map(wonBy).filter((n) => n > wonBy(seat))).size + 1;
+    check(`${label}: standings[${i}] rank`, row.rank === String(wantRank), row.rank);
   });
 }
 
-async function assertLastHandRow(page, api, label) {
+async function assertLastHandRow(page, api, label, showPoints) {
   if (api.hands.length === 0) return;
   const hand = api.hands[0];
   const firstRow = page.locator('.hand-row').first();
   const numText = (await firstRow.locator('.hand-number').innerText()).trim();
   check(`${label}: newest hand row number`, numText === `#${hand.hand_number}`, `got "${numText}"`);
+
+  if (!showPoints) {
+    check(`${label}: hand deltas hidden`, (await page.locator('.hand-deltas').count()) === 0, '');
+    const penaltyShown = (await page.locator('.hand-history-list').innerText()).includes(' pays ');
+    check(`${label}: penalty amount hidden`, !penaltyShown, '');
+    return;
+  }
 
   const deltasText = await firstRow.locator('.hand-deltas').innerText();
   for (const seat of api.seats) {
@@ -157,8 +179,9 @@ async function assertLastHandRow(page, api, label) {
   }
 }
 
-async function assertGameState(page, gameId, label) {
+async function assertGameState(page, gameId, label, { peeking = false } = {}) {
   const api = await getGameState(page, gameId);
+  const showPoints = peeking || isOver(api);
   // The scoreboard nulls its store and re-fetches on every mount/update, so
   // there's a brief window where the DOM still reflects a previous render.
   // Poll until it catches up to the shape our independent fetch already
@@ -174,8 +197,8 @@ async function assertGameState(page, gameId, label) {
     )
     .catch(() => {});
   await assertDiamond(page, api, label);
-  await assertStandings(page, api, label);
-  await assertLastHandRow(page, api, label);
+  await assertStandings(page, api, label, showPoints);
+  await assertLastHandRow(page, api, label, showPoints);
   // The DOM shape (row/element counts) can already match while EntryBar's
   // own `submitting` flag and form reset are still one tick behind — give
   // it a beat before the caller's next action.
@@ -340,7 +363,9 @@ async function recordPenalty(page, gameId, { offenderName, note }) {
 }
 
 async function undoHand(page, gameId) {
-  await page.click('.undo-btn');
+  // A finished game has no undo button — only the keyboard shortcut.
+  if ((await page.locator('.undo-btn').count()) > 0) await page.click('.undo-btn');
+  else await page.keyboard.press('Control+z');
   const [resp] = await Promise.all([
     page.waitForResponse((r) => r.url().includes(`/api/games/${gameId}/hands/last`) && r.request().method() === 'DELETE'),
     page.click('.confirm-card button:has-text("Undo")'),
@@ -385,15 +410,15 @@ async function checkHistoryReports(page, players, gameIds) {
   await page.locator('.setup-tabs button', { hasText: 'Games' }).click();
   await page.waitForTimeout(150);
   for (const id of Object.values(gameIds)) {
-    const count = await page.locator(`a.game-card-link[href="#/history/game/${id}"]`).count();
+    const count = await page.locator(`a.game-card-action[href="#/history/game/${id}"]`).count();
     check(`history games tab: game ${id} listed`, count === 1, `count=${count}`);
   }
 
   // Game detail for game 1.
-  await page.click(`a.game-card-link[href="#/history/game/${gameIds.n4}"]`);
+  await page.click(`a.game-card-action[href="#/history/game/${gameIds.n4}"]`);
   await page.waitForSelector('.history-page');
   const detailApi = await getGameState(page, gameIds.n4);
-  await assertLastHandRow(page, detailApi, 'game detail n4');
+  await assertLastHandRow(page, detailApi, 'game detail n4', true);
   const rowCount = await page.locator('.hand-row').count();
   check('game detail: hand row count matches API', rowCount === detailApi.hands.length, `${rowCount} vs ${detailApi.hands.length}`);
   await page.click('a:has-text("History")');
@@ -449,6 +474,7 @@ async function main() {
     slowMo: headed ? Number(process.env.MJSB_E2E_SLOWMO ?? 150) : 0,
   });
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  page.setDefaultTimeout(10000); // everything is local — fail fast on a missing element
   const pageErrors = [];
   page.on('pageerror', (e) => {
     pageErrors.push(e.message);
@@ -542,8 +568,14 @@ async function main() {
     api = await assertGameState(page, g1, 'game1 after redo');
     check('game1: redo reached South round again', api.state.round_wind === 1 && api.state.dealer_wind_index === 0, JSON.stringify(api.state));
 
+    await page.click('.scoreboard-menu button:has-text("Show points")');
+    await assertGameState(page, g1, 'game1 peeking', { peeking: true });
+    await page.click('.scoreboard-menu button:has-text("Hide points")');
+    await assertGameState(page, g1, 'game1 after peek');
+
     await endGame(page, g1);
-    api = await getGameState(page, g1);
+    api = await assertGameState(page, g1, 'game1 ended');
+    check('game1: no points toggle once over', (await page.locator('.scoreboard-menu button:has-text("points")').count()) === 0, '');
     check('game1: status abandoned', api.game.status === 'abandoned', api.game.status);
     check('game1: "Game ended" banner shown', (await page.locator('.complete-message').innerText()).includes('Game ended'), '');
 

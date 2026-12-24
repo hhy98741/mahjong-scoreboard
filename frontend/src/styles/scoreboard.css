@@ -203,6 +203,12 @@
   margin-bottom: 0.75rem;
 }
 
+.standings-panel .standings-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
 .standings-list {
   list-style: none;
   margin: 0;
@@ -260,7 +266,17 @@
   white-space: nowrap;
 }
 
+.standings-hands-won {
+  font-size: 2.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
 .standings-total {
+  /* Fixed minimum so the hands-won figures line up whatever the points width. */
+  min-width: 5.5ch;
+  text-align: right;
   font-size: 2.6rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
