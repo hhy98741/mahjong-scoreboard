@@ -34,7 +34,8 @@ final class GameRepo
     public function find(int $id): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT id, name, ruleset_id, ruleset_snapshot, status, player_count, min_faan, max_faan, starting_points, started_at, ended_at
+            'SELECT id, name, ruleset_id, ruleset_snapshot, status, player_count, min_faan, max_faan, starting_points,
+                    ' . self::utcColumn('started_at') . ', ' . self::utcColumn('ended_at') . '
              FROM games WHERE id = ?'
         );
         $stmt->execute([$id]);
@@ -53,7 +54,8 @@ final class GameRepo
     public function lockForUpdate(int $id): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT id, name, ruleset_id, ruleset_snapshot, status, player_count, min_faan, max_faan, starting_points, started_at, ended_at
+            'SELECT id, name, ruleset_id, ruleset_snapshot, status, player_count, min_faan, max_faan, starting_points,
+                    ' . self::utcColumn('started_at') . ', ' . self::utcColumn('ended_at') . '
              FROM games WHERE id = ? FOR UPDATE'
         );
         $stmt->execute([$id]);
@@ -150,12 +152,12 @@ final class GameRepo
             $params[] = $filters['status'];
         }
         if (isset($filters['from'])) {
-            $where[] = 'g.started_at >= ?';
-            $params[] = $filters['from'];
+            $where[] = 'g.started_at >= ' . self::UTC_PARAM;
+            $params[] = self::utcBound($filters['from']);
         }
         if (isset($filters['to'])) {
-            $where[] = 'g.started_at <= ?';
-            $params[] = $filters['to'];
+            $where[] = 'g.started_at <= ' . self::UTC_PARAM;
+            $params[] = self::utcBound($filters['to'], true);
         }
         if (isset($filters['player_count'])) {
             $where[] = 'g.player_count = ?';
@@ -179,6 +181,32 @@ final class GameRepo
         return array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 
+    /**
+     * SQL selecting a DATETIME column as UTC. Rows are written with NOW() /
+     * CURRENT_TIMESTAMP, i.e. in the database's own time zone, while the API
+     * promises UTC (D33).
+     */
+    public static function utcColumn(string $column): string
+    {
+        return "CONVERT_TZ({$column}, @@session.time_zone, '+00:00') AS {$column}";
+    }
+
+    /** SQL placeholder for a UTC bound, converted to compare with a stored DATETIME. */
+    public const UTC_PARAM = "CONVERT_TZ(?, '+00:00', @@session.time_zone)";
+
+    /**
+     * Normalises a from/to filter (UTC: a bare date, or an ISO 8601 instant)
+     * for UTC_PARAM. A bare `to` date covers the whole of that day.
+     */
+    public static function utcBound(string $value, bool $isEnd = false): string
+    {
+        if ($isEnd && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1) {
+            return $value . ' 23:59:59';
+        }
+
+        return rtrim(str_replace('T', ' ', $value), 'Z');
+    }
+
     /** @return array<int,int> player_id => SUM(points_delta) across the game's hands */
     public function totals(int $gameId): array
     {
@@ -195,6 +223,23 @@ final class GameRepo
         }
 
         return $totals;
+    }
+
+    /** @return array<int,int> player_id => hands won so far; players with none are absent */
+    public function handsWon(int $gameId): array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT winner_player_id, COUNT(*) AS won
+             FROM hands WHERE game_id = ? AND outcome = 'win' GROUP BY winner_player_id"
+        );
+        $stmt->execute([$gameId]);
+
+        $won = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $won[(int) $row['winner_player_id']] = (int) $row['won'];
+        }
+
+        return $won;
     }
 
     /**

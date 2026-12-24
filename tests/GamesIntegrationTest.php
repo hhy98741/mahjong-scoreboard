@@ -8,6 +8,7 @@ use App\Domain\GameState;
 use App\Repo\Db;
 use App\Repo\GameRepo;
 use App\Repo\PlayerRepo;
+use App\Repo\StatsRepo;
 use App\Service\ConflictException;
 use App\Service\GameService;
 use PDO;
@@ -107,6 +108,8 @@ final class GamesIntegrationTest extends TestCase
         $gameId = $created['game']['id'];
         $this->assertSame('in_progress', $created['game']['status']);
         $this->assertCount($n, $created['seats']);
+        // Real UTC, whatever zone the database runs in (D33).
+        $this->assertEqualsWithDelta(time(), strtotime($created['game']['started_at']), 60);
 
         try {
             // Rule 14: a second game cannot start while this one is in progress.
@@ -161,6 +164,22 @@ final class GamesIntegrationTest extends TestCase
             $this->assertSame('in_progress', $undone['game']['status']);
             $this->assertFalse($undone['state']['is_complete']);
             $this->assertSame($handNumber, $undone['state']['next_hand_number']);
+
+            // The list summary counts hands won: every chair won one hand per
+            // round, less the hand just undone.
+            $summaries = array_column(self::$service->listSummaries(['status' => 'in_progress']), null, 'id');
+            $handsWon = array_column($summaries[$gameId]['seats'], 'hands_won');
+            $this->assertCount($n, $handsWon);
+            $this->assertSame($minHands - 1, array_sum($handsWon));
+            $this->assertSame(4, max($handsWon));
+            $this->assertSame(3, min($handsWon));
+
+            // A date-only from/to range covers that whole day ("Last session").
+            $day = substr($undone['game']['started_at'], 0, 10);
+            $sameDay = ['from' => $day, 'to' => $day, 'player_count' => $n];
+            $this->assertContains($gameId, self::$games->listIds($sameDay));
+            $statsPlayerIds = array_column(array_column((new StatsRepo(self::$pdo))->leaderboard($sameDay), 'player'), 'id');
+            $this->assertContains($playerIds[0], $statsPlayerIds);
             $this->assertCount($minHands - 1, $undone['hands']);
 
             // Replay the same hand to re-complete it — proves undo and a

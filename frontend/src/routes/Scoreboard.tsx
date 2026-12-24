@@ -21,12 +21,17 @@ export function Scoreboard({ id }: ScoreboardProps) {
   // Points stay hidden during play, like chips in a drawer (D31). Deliberately
   // not persisted: every visit to the board starts hidden.
   const [peeking, setPeeking] = useState(false);
+  // Whether a completed game may show its result. True for a game that was
+  // already complete when opened; false once we have seen it running, so the
+  // hand that completes it waits for the table to accept it (D32).
+  const [revealed, setRevealed] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
     currentGame.value = null;
     setError(null);
     setPeeking(false);
+    setRevealed(true);
 
     // Every read replaces the store wholesale — never patched locally
     // (docs-initial-build/04-frontend.md § State discipline).
@@ -50,6 +55,10 @@ export function Scoreboard({ id }: ScoreboardProps) {
   }, [id]);
 
   const payload = currentGame.value;
+  const isRunning = payload?.game.id === id && !payload.state.is_complete;
+  useEffect(() => {
+    if (isRunning) setRevealed(false);
+  }, [isRunning]);
 
   if (error) {
     return <div class="centered-page form-error">{error}</div>;
@@ -58,7 +67,10 @@ export function Scoreboard({ id }: ScoreboardProps) {
     return <div class="centered-page">Loading…</div>;
   }
 
-  const isOver = payload.state.is_complete || payload.game.status !== 'in_progress';
+  // An early finish was already confirmed in its own dialog; only a game that
+  // ran out its four rounds has a last hand to accept.
+  const awaitingReveal = payload.state.is_complete && payload.game.status === 'completed' && !revealed;
+  const isOver = !awaitingReveal && (payload.state.is_complete || payload.game.status !== 'in_progress');
   const showPoints = isOver || peeking;
 
   // Manual early finish (menu bar -> End game). "abandoned", not
@@ -115,7 +127,7 @@ export function Scoreboard({ id }: ScoreboardProps) {
       </div>
 
       <div class="entry-region">
-        <EntryBar payload={payload} lang={lang.value} />
+        <EntryBar payload={payload} lang={lang.value} awaitingReveal={awaitingReveal} onReveal={() => setRevealed(true)} />
       </div>
 
       {endConfirmOpen && (

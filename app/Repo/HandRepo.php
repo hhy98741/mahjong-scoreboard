@@ -27,7 +27,7 @@ final class HandRepo
         $stmt = $this->pdo->prepare(
             'SELECT id, hand_number, round_wind, dealer_wind_index, outcome, winner_player_id, faan,
                     win_type, discarder_player_id, liable_player_id, base_points, offender_player_id,
-                    penalty_per_player, note, created_at
+                    penalty_per_player, note, ' . GameRepo::utcColumn('created_at') . '
              FROM hands WHERE game_id = ? ORDER BY hand_number ASC'
         );
         $stmt->execute([$gameId]);

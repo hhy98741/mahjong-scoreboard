@@ -46,7 +46,7 @@ export function HandHistory({ hands, seats, lang, showPoints }: HandHistoryProps
   );
 }
 
-function describeHand(hand: Hand, nameOf: (id: number | null) => string, lang: Lang, showPoints: boolean) {
+export function describeHand(hand: Hand, nameOf: (id: number | null) => string, lang: Lang, showPoints: boolean) {
   if (hand.outcome === 'draw') {
     return <span>{t('draw', lang)}</span>;
   }

@@ -9,32 +9,32 @@ import type { StatsFilters } from '../types.ts';
 interface StatsFilterBarProps {
   value: StatsFilters;
   onChange: (next: StatsFilters) => void;
-  lastSessionDate: string | null; // most recent game's date (YYYY-MM-DD), for the "Last session" preset
+  lastSessionStart: string | null; // most recent game's started_at, for the "Last session" preset
 }
 
 type Preset = 'all' | 'year' | '90d' | 'session';
 
-function isoDate(d: Date): string {
-  return d.toISOString().slice(0, 10);
-}
-
-function presetRange(preset: Preset, lastSessionDate: string | null): { from?: string; to?: string } {
+// Presets mean days on this browser's clock; the API takes UTC instants.
+function presetRange(preset: Preset, lastSessionStart: string | null): { from?: string; to?: string } {
   const now = new Date();
-  if (preset === 'all') return {};
-  if (preset === 'year') return { from: `${now.getFullYear()}-01-01` };
-  if (preset === '90d') {
-    const from = new Date(now);
-    from.setDate(from.getDate() - 90);
-    return { from: isoDate(from) };
+  if (preset === 'year') return { from: new Date(now.getFullYear(), 0, 1).toISOString() };
+  if (preset === '90d') return { from: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 90).toISOString() };
+  if (preset === 'session' && lastSessionStart) {
+    // The calendar day of the most recently played game.
+    const d = new Date(lastSessionStart);
+    return {
+      from: new Date(d.getFullYear(), d.getMonth(), d.getDate()).toISOString(),
+      to: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59).toISOString(),
+    };
   }
-  // 'session' — the calendar day of the most recently played game.
-  if (lastSessionDate) return { from: lastSessionDate, to: lastSessionDate };
   return {};
 }
 
-export function StatsFilterBar({ value, onChange, lastSessionDate }: StatsFilterBarProps) {
+export function StatsFilterBar({ value, onChange, lastSessionStart }: StatsFilterBarProps) {
   function setPreset(preset: Preset): void {
-    onChange({ ...value, ...presetRange(preset, lastSessionDate) });
+    // Clear both ends first: a preset that omits one must not inherit it from
+    // the previously chosen preset.
+    onChange({ ...value, from: undefined, to: undefined, ...presetRange(preset, lastSessionStart) });
   }
 
   const playerCount = value.player_count ?? 4;
@@ -51,7 +51,7 @@ export function StatsFilterBar({ value, onChange, lastSessionDate }: StatsFilter
         <button type="button" onClick={() => setPreset('90d')}>
           Last 90 days
         </button>
-        <button type="button" disabled={!lastSessionDate} onClick={() => setPreset('session')}>
+        <button type="button" disabled={!lastSessionStart} onClick={() => setPreset('session')}>
           Last session
         </button>
       </div>

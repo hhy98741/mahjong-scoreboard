@@ -339,6 +339,7 @@ async function main() {
       await recordWinKeyboard(page, g3, { winnerChair, winType: 'self_pick', bao: false, faan: 2 });
       await note(page, `Game 3: hand ${i + 1} of 8`);
     }
+    await page.click('.last-hand-card button:has-text("End game")');
     await note(page, 'Game 3: complete naturally');
 
     // ------------------------------------------------------- Game 4: N=4

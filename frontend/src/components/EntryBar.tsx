@@ -16,6 +16,7 @@ import type { Lang } from '../i18n/terms.ts';
 import { currentGame } from '../store.ts';
 import type { GameStatePayload, HandRequest } from '../types.ts';
 import { Confirm } from './Confirm.tsx';
+import { LastHandModal } from './LastHandModal.tsx';
 import { FaanPicker } from './FaanPicker.tsx';
 import { KeyboardHelp } from './KeyboardHelp.tsx';
 import { PenaltyModal } from './PenaltyModal.tsx';
@@ -24,6 +25,8 @@ import { PlayerPicker } from './PlayerPicker.tsx';
 interface EntryBarProps {
   payload: GameStatePayload;
   lang: Lang;
+  awaitingReveal: boolean; // the last hand is in, but not yet accepted (D32)
+  onReveal: () => void;
 }
 
 type WinType = 'discard' | 'self_pick';
@@ -40,7 +43,7 @@ function isTextInputFocused(): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
 }
 
-export function EntryBar({ payload, lang }: EntryBarProps) {
+export function EntryBar({ payload, lang, awaitingReveal, onReveal }: EntryBarProps) {
   const { game, ruleset, seats, state, hands } = payload;
   // Naturally finishing all four rounds sets state.is_complete; End game (menu
   // bar) sets game.status to 'abandoned' without necessarily finishing the
@@ -227,6 +230,8 @@ export function EntryBar({ payload, lang }: EntryBarProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent): void {
+      // The last-hand dialog is answered by its own two buttons only.
+      if (awaitingReveal) return;
       if (isTextInputFocused()) return;
 
       const key = e.key;
@@ -352,6 +357,7 @@ export function EntryBar({ payload, lang }: EntryBarProps) {
     game.min_faan,
     game.max_faan,
     isComplete,
+    awaitingReveal,
     hands,
     winnerId,
     winType,
@@ -367,6 +373,23 @@ export function EntryBar({ payload, lang }: EntryBarProps) {
   ]);
 
   const lastHand = hands[0] ?? null;
+
+  if (awaitingReveal && lastHand) {
+    return (
+      <div class="entry-bar game-complete-banner">
+        <div class="complete-message">Last hand played</div>
+        <LastHandModal
+          hand={lastHand}
+          seats={seats}
+          lang={lang}
+          busy={submitting}
+          error={formError}
+          onUndo={() => void confirmUndo()}
+          onAccept={onReveal}
+        />
+      </div>
+    );
+  }
 
   if (isComplete) {
     return (

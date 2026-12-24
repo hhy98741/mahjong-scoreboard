@@ -391,6 +391,7 @@ final class GameService
     {
         $game = $this->games->find($gameId);
         $totals = $this->games->totals($gameId);
+        $handsWon = $this->games->handsWon($gameId);
 
         $seats = [];
         foreach ($game['seats'] as $chair => $playerId) {
@@ -398,6 +399,7 @@ final class GameService
                 'chair' => $chair,
                 'player' => $this->playerPayload($playerId),
                 'total' => $totals[$playerId] ?? 0,
+                'hands_won' => $handsWon[$playerId] ?? 0,
             ];
         }
 

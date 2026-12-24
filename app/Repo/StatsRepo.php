@@ -14,8 +14,8 @@ use PDO;
  * § Implementation notes).
  *
  * Every method takes the same filter shape:
- *   from?: string              games.started_at >=
- *   to?: string                games.started_at <=
+ *   from?: string              games.started_at >= (UTC)
+ *   to?: string                games.started_at <= (UTC)
  *   player_ids?: list<int>     restrict to these players (both sides of a
  *                              flow pair must be in the list when set)
  *   player_count?: int|'all'   defaults to 4 upstream (D25); 'all' blends
@@ -1024,12 +1024,12 @@ final class StatsRepo
         array_push($params, ...$statuses);
 
         if (isset($filters['from'])) {
-            $conditions[] = 'started_at >= ?';
-            $params[] = $filters['from'];
+            $conditions[] = 'started_at >= ' . GameRepo::UTC_PARAM;
+            $params[] = GameRepo::utcBound($filters['from']);
         }
         if (isset($filters['to'])) {
-            $conditions[] = 'started_at <= ?';
-            $params[] = $filters['to'];
+            $conditions[] = 'started_at <= ' . GameRepo::UTC_PARAM;
+            $params[] = GameRepo::utcBound($filters['to'], true);
         }
 
         // D25: defaults to 4 upstream in routes.php; 'all' blends deliberately.

@@ -572,6 +572,16 @@
   font-size: 1.05rem;
 }
 
+.last-hand-card:focus {
+  outline: none;
+}
+
+.last-hand-summary {
+  margin: 1rem 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+
 .penalty-card .field {
   margin-bottom: 1rem;
 }

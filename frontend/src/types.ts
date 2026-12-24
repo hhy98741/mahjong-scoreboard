@@ -122,6 +122,7 @@ export interface GameSummarySeat {
   chair: number;
   player: SeatPlayer;
   total: number;
+  hands_won: number;
 }
 
 // GET /api/games — summary rows only, no hands.

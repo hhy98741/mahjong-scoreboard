@@ -29,12 +29,12 @@ function formatSigned(n: number | null, decimals = 0): string {
 export function History() {
   const [tab, setTab] = useState<Tab>('games');
   const [filters, setFilters] = useState<StatsFilters>({ player_count: 'all', include_abandoned: true });
-  const [lastSessionDate, setLastSessionDate] = useState<string | null>(null);
+  const [lastSessionStart, setLastSessionStart] = useState<string | null>(null);
 
   useEffect(() => {
     api
       .games({ limit: 1 })
-      .then((rows) => setLastSessionDate(rows[0] ? rows[0].started_at.slice(0, 10) : null))
+      .then((rows) => setLastSessionStart(rows[0]?.started_at ?? null))
       .catch(() => {});
   }, []);
 
@@ -70,7 +70,7 @@ export function History() {
       </div>
 
       <div class="history-body">
-        <StatsFilterBar value={filters} onChange={setFilters} lastSessionDate={lastSessionDate} />
+        <StatsFilterBar value={filters} onChange={setFilters} lastSessionStart={lastSessionStart} />
         {tab === 'games' && <GamesTab filters={filters} />}
         {tab === 'leaderboard' && <LeaderboardTab filters={filters} />}
         {tab === 'flow' && <FlowTab filters={filters} />}
@@ -133,8 +133,11 @@ function GamesTab({ filters }: { filters: StatsFilters }) {
   return (
     <ul class="game-list">
       {games.map((game) => {
-        const summary = summarizeMargin(game);
-        const ordered = [...game.seats].sort((a, b) => b.total - a.total);
+        // A running game keeps its points a secret here too (D31): seat
+        // order and hands won, no leader and no margin.
+        const inProgress = game.status === 'in_progress';
+        const summary = inProgress ? null : summarizeMargin(game);
+        const ordered = inProgress ? game.seats : [...game.seats].sort((a, b) => b.total - a.total);
         return (
           <li class="game-card" key={game.id}>
             <div class="game-card-header">
@@ -147,8 +150,8 @@ function GamesTab({ filters }: { filters: StatsFilters }) {
             </div>
             <div class="game-card-seats">
               {ordered.map((seat, i) => (
-                <span key={seat.player.id} class={`game-card-seat ${i === 0 ? 'winner' : ''}`} style={{ color: seat.player.color }}>
-                  {seat.player.name} {game.starting_points + seat.total}
+                <span key={seat.player.id} class={`game-card-seat ${!inProgress && i === 0 ? 'winner' : ''}`} style={{ color: seat.player.color }}>
+                  {seat.player.name} · {seat.hands_won} won{!inProgress && ` (${game.starting_points + seat.total})`}
                 </span>
               ))}
             </div>

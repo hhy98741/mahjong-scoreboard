@@ -28,13 +28,13 @@ export function PlayerDetail({ id }: PlayerDetailProps) {
   const [filters, setFilters] = useState<StatsFilters>({ player_count: 4 });
   const [stats, setStats] = useState<PlayerStats | null>(null);
   const [recent, setRecent] = useState<GameSummary[] | null>(null);
-  const [lastSessionDate, setLastSessionDate] = useState<string | null>(null);
+  const [lastSessionStart, setLastSessionStart] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     api
       .games({ limit: 1 })
-      .then((rows) => setLastSessionDate(rows[0] ? rows[0].started_at.slice(0, 10) : null))
+      .then((rows) => setLastSessionStart(rows[0]?.started_at ?? null))
       .catch(() => {});
   }, []);
 
@@ -79,7 +79,7 @@ export function PlayerDetail({ id }: PlayerDetailProps) {
       </header>
 
       <div class="history-body">
-        <StatsFilterBar value={filters} onChange={setFilters} lastSessionDate={lastSessionDate} />
+        <StatsFilterBar value={filters} onChange={setFilters} lastSessionStart={lastSessionStart} />
 
         {error && <p class="form-error">{error}</p>}
         {!error && !stats && <p class="text-dim">Loading…</p>}
