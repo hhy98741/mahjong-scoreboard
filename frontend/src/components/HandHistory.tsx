@@ -63,7 +63,8 @@ export function describeHand(hand: Hand, nameOf: (id: number | null) => string, 
   if (hand.outcome === 'penalty') {
     return (
       <span>
-        {t('penalty', lang)} {nameOf(hand.offender_player_id)} pays {hand.penalty_per_player} each
+        {t('penalty', lang)} {nameOf(hand.offender_player_id)}{' '}
+        {hand.penalty_per_player === 0 ? '(no points)' : `pays ${hand.penalty_per_player} each`}
       </span>
     );
   }

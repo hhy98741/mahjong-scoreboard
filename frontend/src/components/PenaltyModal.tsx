@@ -28,8 +28,9 @@ export function PenaltyModal({ seats, penaltyDefault, lang, onSubmit, onClose }:
     (btn as HTMLButtonElement | null)?.focus();
   }, []);
 
-  const points = Number(pointsEach);
-  const valid = offenderId !== null && Number.isInteger(points) && points > 0;
+  // 0 is allowed: the penalty goes on record but nobody pays. Blank is not 0.
+  const points = pointsEach.trim() === '' ? NaN : Number(pointsEach);
+  const valid = offenderId !== null && Number.isInteger(points) && points >= 0;
 
   function submit(): void {
     if (!valid || offenderId === null) return;
@@ -53,7 +54,7 @@ export function PenaltyModal({ seats, penaltyDefault, lang, onSubmit, onClose }:
           <input
             id="penalty-points"
             type="number"
-            min={1}
+            min={0}
             step={1}
             value={pointsEach}
             onInput={(e) => setPointsEach((e.target as HTMLInputElement).value)}

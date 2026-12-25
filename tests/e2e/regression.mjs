@@ -350,10 +350,15 @@ async function recordDrawClick(page, gameId) {
   must(resp.ok(), `record draw failed: ${resp.status()}`);
 }
 
-async function recordPenalty(page, gameId, { offenderName, note }) {
+async function recordPenalty(page, gameId, { offenderName, note, points }) {
   await page.click('.entry-row-actions button:has-text("Penalty")');
   await page.locator('.penalty-card .player-btn', { hasText: offenderName }).click();
   if (note) await page.locator('#penalty-note').fill(note);
+  if (points !== undefined) {
+    await page.locator('#penalty-points').fill('');
+    check('penalty: blank points cannot be recorded', await page.locator('.penalty-card .primary-btn').isDisabled(), '');
+    await page.locator('#penalty-points').fill(String(points));
+  }
   const [resp] = await Promise.all([
     page.waitForResponse((r) => r.url().includes(`/api/games/${gameId}/hands`) && r.request().method() === 'POST'),
     page.click('.penalty-card button:has-text("Record penalty")'),
@@ -760,6 +765,11 @@ async function main() {
     });
     gameIds.n3 = g2;
     await assertGameState(page, g2, 'game2 initial');
+
+    // A friendly penalty: on the record, but nobody pays.
+    await recordPenalty(page, g2, { offenderName: names.ben, points: 0 });
+    api = await assertGameState(page, g2, 'game2 after 0-point penalty');
+    check('game2: 0-point penalty moved nothing', api.hands[0].penalty_per_player === 0 && api.seats.every((s) => s.total === 0), JSON.stringify(api.hands[0]));
 
     await recordWinKeyboard(page, g2, { winnerChair: 0, winType: 'self_pick', bao: false, faan: 2 });
     await assertGameState(page, g2, 'game2 after dealer win');

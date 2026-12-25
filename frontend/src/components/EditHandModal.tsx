@@ -67,8 +67,8 @@ export function EditHandModal({ hand, payload, lang, onClose }: EditHandModalPro
     const trimmedNote = note.trim() === '' ? null : note.trim();
     if (outcome === 'draw') return { outcome, note: trimmedNote };
     if (outcome === 'penalty') {
-      const points = Number(pointsEach);
-      if (offenderId === null || !Number.isInteger(points) || points <= 0) return null;
+      const points = pointsEach.trim() === '' ? NaN : Number(pointsEach); // 0 is allowed, blank is not
+      if (offenderId === null || !Number.isInteger(points) || points < 0) return null;
       return { outcome, offender_player_id: offenderId, penalty_per_player: points, note: trimmedNote };
     }
     if (winnerId === null || faan === null || winType === null) return null;
@@ -187,7 +187,7 @@ export function EditHandModal({ hand, payload, lang, onClose }: EditHandModalPro
               <input
                 id="edit-penalty-points"
                 type="number"
-                min={1}
+                min={0}
                 step={1}
                 value={pointsEach}
                 onInput={(e) => setPointsEach((e.target as HTMLInputElement).value)}
