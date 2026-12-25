@@ -9,6 +9,7 @@ import { SeatingDiamond } from '../components/SeatingDiamond.tsx';
 import { Standings } from '../components/Standings.tsx';
 import { api, ApiError } from '../api.ts';
 import { navigate } from '../router.ts';
+import { WinnerPodium } from '../components/WinnerPodium.tsx';
 import { currentGame, lang } from '../store.ts';
 
 interface ScoreboardProps {
@@ -27,6 +28,9 @@ export function Scoreboard({ id }: ScoreboardProps) {
   // already complete when opened; false once we have seen it running, so the
   // hand that completes it waits for the table to accept it (D32).
   const [revealed, setRevealed] = useState(true);
+  // The podium shows once, as the game ends on this board; never for a game
+  // that was already over when opened (D37).
+  const [celebrating, setCelebrating] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,6 +38,7 @@ export function Scoreboard({ id }: ScoreboardProps) {
     setError(null);
     setPeeking(false);
     setEditingId(null);
+    setCelebrating(false);
     setRevealed(true);
 
     // Every read replaces the store wholesale — never patched locally
@@ -86,7 +91,9 @@ export function Scoreboard({ id }: ScoreboardProps) {
     setEndConfirmOpen(false);
     setEnding(true);
     try {
-      currentGame.value = await api.endGame(id, 'abandoned');
+      const ended = await api.endGame(id, 'abandoned');
+      currentGame.value = ended;
+      setCelebrating(ended.hands.length > 0);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to end game.');
     } finally {
@@ -137,8 +144,11 @@ export function Scoreboard({ id }: ScoreboardProps) {
           payload={payload}
           lang={lang.value}
           awaitingReveal={awaitingReveal}
-          onReveal={() => setRevealed(true)}
-          editingHand={editingHand !== null}
+          onReveal={() => {
+            setRevealed(true);
+            setCelebrating(true);
+          }}
+          dialogOpen={editingHand !== null || celebrating}
         />
       </div>
 
@@ -150,6 +160,10 @@ export function Scoreboard({ id }: ScoreboardProps) {
           lang={lang.value}
           onClose={() => setEditingId(null)}
         />
+      )}
+
+      {celebrating && isOver && (
+        <WinnerPodium seats={payload.seats} startingPoints={payload.game.starting_points} onClose={() => setCelebrating(false)} />
       )}
 
       {endConfirmOpen && (

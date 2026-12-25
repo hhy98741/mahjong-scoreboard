@@ -622,6 +622,183 @@
   font-weight: 600;
 }
 
+/* ---------------------------------------------------------------- podium */
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.podium-card {
+  position: relative; /* above the confetti */
+  width: min(900px, 94vw);
+  max-height: 94vh;
+  text-align: center;
+}
+
+.podium-card:focus {
+  outline: none;
+}
+
+.podium-card h2 {
+  font-size: 2.4rem;
+  color: var(--gold);
+  overflow-wrap: anywhere;
+}
+
+.podium {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 0.6rem;
+  margin-top: 1.5rem;
+}
+
+.podium-place {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 260px;
+}
+
+/* Tied players need the room of the step they share. */
+.podium-place:has(.podium-player:nth-child(2)) {
+  flex-grow: 2;
+  max-width: 520px;
+}
+
+.podium-place:has(.podium-player:nth-child(3)) {
+  flex-grow: 3;
+  max-width: none;
+}
+
+.podium-players {
+  display: flex;
+  justify-content: center;
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+}
+
+.podium-player {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.podium-avatar {
+  --size: 96px;
+  width: var(--size);
+  height: var(--size);
+  max-width: 100%;
+  border: 4px solid var(--border);
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.podium-place-1 .podium-avatar {
+  --size: 136px;
+}
+
+.podium-place-4 .podium-avatar {
+  --size: 72px;
+}
+
+.podium-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.podium-initials {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--size) * 0.36);
+  font-weight: 700;
+}
+
+.podium-name {
+  max-width: 100%;
+  margin-top: 0.4rem;
+  font-size: 1.3rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.podium-points {
+  font-size: 1.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.podium-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px 10px 0 0;
+  color: #12201b;
+  font-size: 1.8rem;
+  font-weight: 800;
+}
+
+.podium-place-1 .podium-step {
+  height: 190px;
+  background: linear-gradient(#f0d06a, #b08a2e);
+  font-size: 2.6rem;
+}
+
+.podium-place-2 .podium-step {
+  height: 130px;
+  background: linear-gradient(#dfe5e8, #98a3a8);
+}
+
+.podium-place-3 .podium-step {
+  height: 85px;
+  background: linear-gradient(#d99a63, #96592c);
+}
+
+/* Fourth stands on the floor beside the podium. */
+.podium-place-4 .podium-step {
+  height: 44px;
+  background: none;
+  color: var(--text-dim);
+  font-size: 1.3rem;
+}
+
+.podium-card .modal-actions {
+  justify-content: center;
+}
+
+@media (max-width: 700px) {
+  .podium-avatar {
+    --size: 54px;
+  }
+
+  .podium-place-1 .podium-avatar {
+    --size: 66px;
+  }
+
+  .podium-place-4 .podium-avatar {
+    --size: 46px;
+  }
+
+  .podium-name {
+    font-size: 1rem;
+  }
+
+  .podium-points {
+    font-size: 1.1rem;
+  }
+}
+
 /* ---------------------------------------------------------------- keyboard help */
 
 .kbd-row {

@@ -389,6 +389,28 @@ async function undoFromLastHandDialog(page, gameId) {
   must(resp.ok(), `undo from last-hand dialog failed: ${resp.status()}`);
 }
 
+// D37: the podium opens once a game ends, places everyone by rank, and closes.
+async function checkPodium(page, gameId) {
+  await page.waitForSelector('.podium-card');
+  const api = await getGameState(page, gameId);
+  const ORDINALS = ['1st', '2nd', '3rd', '4th'];
+  const places = await page.$$eval('.podium-place', (nodes) =>
+    nodes.map((n) => ({
+      step: n.querySelector('.podium-step').textContent,
+      players: [...n.querySelectorAll('.podium-player')].map((p) => p.innerText.split('\n').filter(Boolean).slice(-2).join(' ')),
+    }))
+  );
+  const want = [2, 1, 3, 4]
+    .map((rank) => ({
+      step: ORDINALS[rank - 1],
+      players: api.seats.filter((s) => s.rank === rank).map((s) => `${s.player.name} ${api.game.starting_points + s.total}`),
+    }))
+    .filter((p) => p.players.length > 0);
+  check('podium: everyone on the right step', JSON.stringify(places) === JSON.stringify(want), JSON.stringify(places));
+  await page.click('.podium-card button:has-text("See final standings")');
+  check('podium: closes', (await page.locator('.podium-card').count()) === 0, '');
+}
+
 async function endGame(page, gameId) {
   await page.click('.scoreboard-menu button:has-text("End game")');
   const [resp] = await Promise.all([
@@ -396,6 +418,7 @@ async function endGame(page, gameId) {
     page.click('.confirm-card button:has-text("End game")'),
   ]);
   must(resp.ok(), `end game failed: ${resp.status()}`);
+  await checkPodium(page, gameId);
 }
 
 // ---------------------------------------------------------------- reports
@@ -793,12 +816,17 @@ async function main() {
     await assertGameState(page, g3, 'game3 completing hand again', { awaitingReveal: true });
 
     await page.click('.last-hand-card button:has-text("End game")');
+    await checkPodium(page, g3);
     await assertGameState(page, g3, 'game3 result accepted');
     check(
       'game3: "Game complete" banner shown',
       (await page.locator('.complete-message').innerText()).includes('Game complete'),
       ''
     );
+
+    await page.reload();
+    await page.waitForSelector('.standings-row');
+    check('podium: not shown when opening a finished game', (await page.locator('.podium-card').count()) === 0, '');
 
     // Undo the completing hand (S9): reopens to North round, dealer at chair1.
     await undoHand(page, g3);
@@ -812,6 +840,7 @@ async function main() {
     await recordWinKeyboard(page, g3, { winnerChair: 0, winType: 'self_pick', bao: false, faan: 2 });
     api = await assertGameState(page, g3, 'game3 after redo of completing hand', { awaitingReveal: true });
     await page.click('.last-hand-card button:has-text("End game")');
+    await checkPodium(page, g3);
     check('game3: re-completed', api.state.is_complete === true && api.game.status === 'completed', JSON.stringify(api.state));
 
     // ---------------------------------------------- Delete an accidental game

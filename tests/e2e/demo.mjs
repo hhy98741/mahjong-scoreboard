@@ -215,6 +215,8 @@ async function endGame(page, gameId) {
     page.click('.confirm-card button:has-text("End game")'),
   ]);
   must(resp.ok(), `end game failed: ${resp.status()}`);
+  await page.waitForTimeout(3000); // let the confetti land
+  await page.click('.podium-card button:has-text("See final standings")');
 }
 
 // ---------------------------------------------------------------------- main
@@ -340,6 +342,8 @@ async function main() {
       await note(page, `Game 3: hand ${i + 1} of 8`);
     }
     await page.click('.last-hand-card button:has-text("End game")');
+    await page.waitForTimeout(3000); // let the confetti land
+    await page.click('.podium-card button:has-text("See final standings")');
     await note(page, 'Game 3: complete naturally');
 
     // ------------------------------------------------------- Game 4: N=4
