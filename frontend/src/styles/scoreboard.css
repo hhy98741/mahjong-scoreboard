@@ -316,6 +316,24 @@
   border-bottom: none;
 }
 
+/* A break, drawn as a labelled line between two hands. */
+.break-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  color: var(--gold);
+  font-size: 0.9rem;
+}
+
+.break-row::before,
+.break-row::after {
+  content: '';
+  flex: 1;
+  min-width: 1rem;
+  border-top: 1px dashed var(--gold);
+}
+
 .hand-main {
   flex: 1;
   min-width: 0;

@@ -717,6 +717,24 @@ $router->post('/api/games/{id}/pause', function (Request $request, string $id) u
     Response::json($payload);
 });
 
+$router->delete('/api/games/{id}/pause', function (Request $request, string $id) use ($config): void {
+    $service = new GameService(Db::connect($config));
+
+    try {
+        $payload = $service->cancelPause((int) $id);
+    } catch (ConflictException $e) {
+        Response::error('conflict', $e->getMessage(), 409);
+        return;
+    }
+
+    if ($payload === null) {
+        Response::error('not_found', 'Game not found.', 404);
+        return;
+    }
+
+    Response::json($payload);
+});
+
 $router->post('/api/games/{id}/resume', function (Request $request, string $id) use ($config): void {
     $service = new GameService(Db::connect($config));
 

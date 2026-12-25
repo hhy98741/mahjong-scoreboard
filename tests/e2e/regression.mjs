@@ -792,6 +792,11 @@ async function main() {
     const clickAndWait = (path, selector) =>
       Promise.all([page.waitForResponse((r) => r.url().endsWith(`/api/games/${g2}/${path}`)), page.click(selector)]);
     await clickAndWait('pause', '.pause-btn');
+    await clickAndWait('pause', '.pause-card button:has-text("Cancel pause")');
+    await page.waitForSelector('.pause-card', { state: 'detached' });
+    check('game2: cancelled pause leaves no trace', (await getGameState(page, g2)).pauses.length === 0 && (await page.locator('.break-row').count()) === 0, '');
+
+    await clickAndWait('pause', '.pause-btn');
     await page.fill('#pause-note', 'Dinner');
     await page.reload();
     await page.waitForSelector('.pause-card');
@@ -803,6 +808,16 @@ async function main() {
     await clickAndWait('resume', '.pause-card button:has-text("Resume game")');
     api = await assertGameState(page, g2, 'game2 after resume');
     check('game2: break saved, no hand recorded', api.pauses.length === 1 && api.pauses[0].note === 'Dinner' && api.hands.length === handsBefore, JSON.stringify(api.pauses));
+
+    // The break is a line above the hand before it, and below the next one.
+    const historyRows = () => page.$$eval('.hand-history-list > li', (n) => n.map((li) => li.querySelector('.hand-number')?.textContent ?? li.innerText));
+    let rows = await historyRows();
+    check('game2: break line on top of the hand history', rows[0].startsWith('Dinner · under a minute') && rows[1] === `#${handsBefore}`, JSON.stringify(rows));
+    await page.waitForTimeout(1100); // stored times are whole seconds
+    await recordDrawClick(page, g2);
+    api = await assertGameState(page, g2, 'game2 after post-break draw');
+    rows = await historyRows();
+    check('game2: next hand goes above the break line', rows[0] === `#${handsBefore + 1}` && rows[1].startsWith('Dinner'), JSON.stringify(rows));
 
     // Ending during a second break discards that break.
     await clickAndWait('pause', '.pause-btn');

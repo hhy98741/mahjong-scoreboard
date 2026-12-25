@@ -364,6 +364,21 @@ final class GameService
     }
 
     /**
+     * Drops the break going on now, as if the game had never been paused.
+     *
+     * @return array<string,mixed>|null null if the game does not exist
+     */
+    public function cancelPause(int $gameId): ?array
+    {
+        return $this->changePause($gameId, function (?int $openId): void {
+            if ($openId === null) {
+                throw new ConflictException('This game is not paused.');
+            }
+            $this->pauses->delete($openId);
+        });
+    }
+
+    /**
      * @param callable(?int $openId): void $change given the break going on now, if any
      * @return array<string,mixed>|null null if the game does not exist
      */

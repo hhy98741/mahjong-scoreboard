@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, ApiError } from '../api.ts';
 import { elapsed, time } from '../gameTime.ts';
 import { currentGame } from '../store.ts';
-import type { Pause } from '../types.ts';
+import type { GameStatePayload, Pause } from '../types.ts';
 
 interface PauseModalProps {
   gameId: number;
@@ -27,7 +27,7 @@ export function PauseModal({ gameId, pause, onEndGame }: PauseModalProps) {
   const draftKey = `pause-note-${pause.id}`;
   const [note, setNote] = useState(() => sessionStorage.getItem(draftKey) ?? '');
   const [now, setNow] = useState(() => new Date().toISOString());
-  const [resuming, setResuming] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const card = useRef<HTMLDivElement>(null);
@@ -37,16 +37,17 @@ export function PauseModal({ gameId, pause, onEndGame }: PauseModalProps) {
     return () => clearInterval(timer);
   }, []);
 
-  async function resume(): Promise<void> {
-    setResuming(true);
+  // Either way back to the game: resuming keeps the break, cancelling drops it.
+  async function leave(request: () => Promise<GameStatePayload>): Promise<void> {
+    setBusy(true);
     setError(null);
     try {
-      const resumed = await api.resumeGame(gameId, note);
+      const updated = await request();
       sessionStorage.removeItem(draftKey);
-      currentGame.value = resumed;
+      currentGame.value = updated;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to resume the game.');
-      setResuming(false);
+      setBusy(false);
     }
   }
 
@@ -72,10 +73,18 @@ export function PauseModal({ gameId, pause, onEndGame }: PauseModalProps) {
         </div>
         {error && <div class="entry-error">{error}</div>}
         <div class="modal-actions">
-          <button type="button" disabled={resuming} onClick={onEndGame}>
+          <button type="button" disabled={busy} onClick={onEndGame}>
             End game
           </button>
-          <button type="button" class="primary-btn" disabled={resuming} onClick={() => void resume()}>
+          <button
+            type="button"
+            disabled={busy}
+            title="Carry on as if the game was never paused"
+            onClick={() => void leave(() => api.cancelPause(gameId))}
+          >
+            Cancel pause
+          </button>
+          <button type="button" class="primary-btn" disabled={busy} onClick={() => void leave(() => api.resumeGame(gameId, note))}>
             Resume game
           </button>
         </div>

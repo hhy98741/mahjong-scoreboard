@@ -180,7 +180,7 @@ export function GameDetail({ id }: GameDetailProps) {
               </section>
             )}
 
-            <HandHistory hands={game.hands} seats={game.seats} lang={lang.value} />
+            <HandHistory hands={game.hands} seats={game.seats} pauses={game.pauses} lang={lang.value} />
           </>
         )}
       </div>

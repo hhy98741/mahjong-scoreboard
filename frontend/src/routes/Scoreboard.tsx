@@ -139,7 +139,13 @@ export function Scoreboard({ id }: ScoreboardProps) {
           isOver={isOver}
           showPoints={showPoints}
         />
-        <HandHistory hands={payload.hands} seats={payload.seats} lang={lang.value} onEdit={canEdit ? (hand) => setEditingId(hand.id) : undefined} />
+        <HandHistory
+          hands={payload.hands}
+          seats={payload.seats}
+          pauses={payload.pauses}
+          lang={lang.value}
+          onEdit={canEdit ? (hand) => setEditingId(hand.id) : undefined}
+        />
       </div>
 
       <div class="entry-region">

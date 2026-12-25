@@ -5,24 +5,44 @@
 
 import { faanLabel, t } from '../i18n/terms.ts';
 import type { Lang } from '../i18n/terms.ts';
-import type { Hand, Seat } from '../types.ts';
+import { elapsed, formatDuration, isNoticeable, time } from '../gameTime.ts';
+import type { Hand, Pause, Seat } from '../types.ts';
 
 interface HandHistoryProps {
   hands: Hand[];
   seats: Seat[];
+  pauses: Pause[];
   lang: Lang;
   onEdit?: (hand: Hand) => void;
 }
 
-export function HandHistory({ hands, seats, lang, onEdit }: HandHistoryProps) {
+export function HandHistory({ hands, seats, pauses, lang, onEdit }: HandHistoryProps) {
   const playerById = new Map(seats.map((s) => [s.player.id, s.player]));
   const nameOf = (id: number | null): string => (id === null ? '' : (playerById.get(id)?.name ?? `#${id}`));
+
+  // Finished breaks, newest first like the hands, each between the two hands it
+  // came between (D38). `after` is the hand before it, or null at the start.
+  const breaksAfter = (after: Hand | null) =>
+    pauses
+      .filter((p) => p.resumed_at !== null && (hands.find((h) => h.created_at <= p.paused_at) ?? null) === after)
+      .reverse()
+      .map((p) => {
+        const length = elapsed(p.paused_at, p.resumed_at!);
+        return (
+          <li class="break-row" key={`break-${p.id}`}>
+            <span>
+              {p.note ?? 'Break'} · {isNoticeable(length) ? formatDuration(length) : 'under a minute'} at {time(new Date(p.paused_at))}
+            </span>
+          </li>
+        );
+      });
 
   return (
     <div class="hand-history-panel">
       <h2>Hand history</h2>
       <ul class="hand-history-list">
-        {hands.map((hand) => (
+        {hands.map((hand) => [
+          ...breaksAfter(hand),
           <li class="hand-row" key={hand.id}>
             <div class="hand-main">
               <span class="hand-number">#{hand.hand_number}</span>
@@ -43,8 +63,9 @@ export function HandHistory({ hands, seats, lang, onEdit }: HandHistoryProps) {
                 Edit
               </button>
             )}
-          </li>
-        ))}
+          </li>,
+        ])}
+        {breaksAfter(null)}
       </ul>
     </div>
   );

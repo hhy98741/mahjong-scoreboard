@@ -340,6 +340,11 @@ final class GamesIntegrationTest extends TestCase
             $this->assertEqualsWithDelta(1800, $summary['paused_seconds'], 5);
             $this->assertCount(2, self::$service->recordHand($gameId, ['outcome' => 'draw'], null)['hands']);
 
+            // Cancelling leaves no trace.
+            self::$service->pauseGame($gameId);
+            $this->assertCount(1, self::$service->cancelPause($gameId)['pauses']);
+            $conflicts(fn () => self::$service->cancelPause($gameId));
+
             // Ending during a break drops it and ends the game when it began.
             self::$service->pauseGame($gameId);
             $backdate->execute([$gameId]);
