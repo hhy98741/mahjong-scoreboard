@@ -29,9 +29,11 @@ maintained, and not authoritative over the code.
   occupied chairs are chosen per game. Winds are always `% 4`; only the deal skips empty
   chairs. A stray `% 4` where `N` belongs — or `N` where `4` belongs — is the most likely
   bug in this codebase. See `docs/DECISIONS.md` D23, D23b, D23c, D24.
-- **Hands are an append-only log.** Player scores and round/dealer state are *always*
-  derived by replaying `hands` in order. Never mutate a hand in place; undo deletes the
-  last hand and recomputes.
+- **Hands are an ordered log, and all state is derived from it.** Player scores and
+  round/dealer state always come from replaying `hands` in order. Hands are added and undone
+  only at the end. The one permitted in-place change is `GameService::editHand()`, which
+  corrects a hand while its game is in progress and replays the game. See
+  `docs/DECISIONS.md` D36.
 - **Rulesets are snapshotted onto a game at creation.** Editing a ruleset must never
   change the scores of a game already played.
 - **All point values are integers.** Points only, no decimals, no currency. Nothing in

@@ -657,6 +657,27 @@ $router->post('/api/games/{id}/hands', function (Request $request, string $id) u
     Response::json($payload, 201);
 });
 
+$router->put('/api/games/{id}/hands/{handId}', function (Request $request, string $id, string $handId) use ($config): void {
+    $service = new GameService(Db::connect($config));
+
+    try {
+        $payload = $service->editHand((int) $id, (int) $handId, $request->body);
+    } catch (ConflictException $e) {
+        Response::error('conflict', $e->getMessage(), 409);
+        return;
+    } catch (DomainException $e) {
+        Response::error('validation_failed', $e->getMessage(), 422);
+        return;
+    }
+
+    if ($payload === null) {
+        Response::error('not_found', 'Hand not found.', 404);
+        return;
+    }
+
+    Response::json($payload);
+});
+
 $router->delete('/api/games/{id}/hands/last', function (Request $request, string $id) use ($config): void {
     $service = new GameService(Db::connect($config));
 

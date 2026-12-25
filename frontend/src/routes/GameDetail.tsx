@@ -7,12 +7,35 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError } from '../api.ts';
 import { HandHistory } from '../components/HandHistory.tsx';
 import { ScoreChart } from '../components/ScoreChart.tsx';
+import type { ChartSection } from '../components/ScoreChart.tsx';
+import { duration, gameSpan } from '../gameTime.ts';
+import { roundLabel } from '../i18n/terms.ts';
+import type { Lang } from '../i18n/terms.ts';
 import { lang } from '../store.ts';
 import { gameStatusLabel } from '../types.ts';
 import type { GameCurve, GameStatePayload } from '../types.ts';
 
 interface GameDetailProps {
   id: number;
+}
+
+// One section per round played. Each point is the score after a hand, so a round
+// runs from the previous round's last point to its own last point. Its time runs
+// the same way: from when the previous round's last hand was recorded (or the
+// game started) to when its own last hand was.
+function roundSections(game: GameStatePayload, curve: GameCurve, lang: Lang): ChartSection[] {
+  const hands = [...game.hands].reverse(); // the API lists newest first
+  const starts = [0, ...curve.round_boundaries.map((hn) => hands.findIndex((h) => h.hand_number === hn))];
+  return starts.map((start, i) => {
+    const last = (starts[i + 1] ?? hands.length) - 1;
+    const startedAt = hands[start - 1]?.created_at ?? game.game.started_at;
+    return {
+      from: Math.max(0, start - 1),
+      to: last,
+      label: roundLabel(hands[start]!.round_wind, lang),
+      detail: duration(startedAt, hands[last]!.created_at),
+    };
+  });
 }
 
 export function GameDetail({ id }: GameDetailProps) {
@@ -54,7 +77,7 @@ export function GameDetail({ id }: GameDetailProps) {
         {game && (
           <>
             <p class="text-dim">
-              {new Date(game.game.started_at).toLocaleString()} · {game.game.player_count} players · {gameStatusLabel(game.game.status)}
+              {gameSpan(game.game)} · {game.game.player_count} players · {gameStatusLabel(game.game.status)}
             </p>
 
             {curve && curve.points.length > 0 && (
@@ -67,7 +90,7 @@ export function GameDetail({ id }: GameDetailProps) {
                     color: p.color,
                     points: curve.points.map((pt) => game.game.starting_points + (pt.totals[String(p.id)] ?? 0)),
                   }))}
-                  verticalLines={curve.round_boundaries.map((hn) => curve.points.findIndex((pt) => pt.hand_number === hn))}
+                  sections={roundSections(game, curve, lang.value)}
                   baseline={game.game.starting_points}
                 />
                 <div class="chart-legend">
@@ -105,7 +128,7 @@ export function GameDetail({ id }: GameDetailProps) {
               </section>
             )}
 
-            <HandHistory hands={game.hands} seats={game.seats} lang={lang.value} showPoints />
+            <HandHistory hands={game.hands} seats={game.seats} lang={lang.value} />
           </>
         )}
       </div>

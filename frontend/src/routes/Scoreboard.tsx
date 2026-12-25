@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { Confirm } from '../components/Confirm.tsx';
+import { EditHandModal } from '../components/EditHandModal.tsx';
 import { EntryBar } from '../components/EntryBar.tsx';
 import { HandHistory } from '../components/HandHistory.tsx';
 import { SeatingDiamond } from '../components/SeatingDiamond.tsx';
@@ -18,7 +19,8 @@ export function Scoreboard({ id }: ScoreboardProps) {
   const [error, setError] = useState<string | null>(null);
   const [endConfirmOpen, setEndConfirmOpen] = useState(false);
   const [ending, setEnding] = useState(false);
-  // Points stay hidden during play, like chips in a drawer (D31). Deliberately
+  const [editingId, setEditingId] = useState<number | null>(null);
+  // Totals stay hidden during play, like chips in a drawer (D31). Deliberately
   // not persisted: every visit to the board starts hidden.
   const [peeking, setPeeking] = useState(false);
   // Whether a completed game may show its result. True for a game that was
@@ -31,6 +33,7 @@ export function Scoreboard({ id }: ScoreboardProps) {
     currentGame.value = null;
     setError(null);
     setPeeking(false);
+    setEditingId(null);
     setRevealed(true);
 
     // Every read replaces the store wholesale — never patched locally
@@ -72,6 +75,9 @@ export function Scoreboard({ id }: ScoreboardProps) {
   const awaitingReveal = payload.state.is_complete && payload.game.status === 'completed' && !revealed;
   const isOver = !awaitingReveal && (payload.state.is_complete || payload.game.status !== 'in_progress');
   const showPoints = isOver || peeking;
+  // Hands can be corrected only while the game runs (D36); the server agrees.
+  const canEdit = payload.game.status === 'in_progress';
+  const editingHand = canEdit ? (payload.hands.find((h) => h.id === editingId) ?? null) : null;
 
   // Manual early finish (menu bar -> End game). "abandoned", not
   // "completed" — bin/verify.php asserts completed => replay says complete,
@@ -123,12 +129,28 @@ export function Scoreboard({ id }: ScoreboardProps) {
           isOver={isOver}
           showPoints={showPoints}
         />
-        <HandHistory hands={payload.hands} seats={payload.seats} lang={lang.value} showPoints={showPoints} />
+        <HandHistory hands={payload.hands} seats={payload.seats} lang={lang.value} onEdit={canEdit ? (hand) => setEditingId(hand.id) : undefined} />
       </div>
 
       <div class="entry-region">
-        <EntryBar payload={payload} lang={lang.value} awaitingReveal={awaitingReveal} onReveal={() => setRevealed(true)} />
+        <EntryBar
+          payload={payload}
+          lang={lang.value}
+          awaitingReveal={awaitingReveal}
+          onReveal={() => setRevealed(true)}
+          editingHand={editingHand !== null}
+        />
       </div>
+
+      {editingHand && (
+        <EditHandModal
+          key={editingHand.id}
+          hand={editingHand}
+          payload={payload}
+          lang={lang.value}
+          onClose={() => setEditingId(null)}
+        />
+      )}
 
       {endConfirmOpen && (
         <Confirm

@@ -30,7 +30,7 @@ export function LastHandModal({ hand, seats, lang, busy, error, onUndo, onAccept
         <h2>Last hand played</h2>
         <p class="last-hand-summary">
           <span class="hand-number">#{hand.hand_number}</span>
-          {describeHand(hand, nameOf, lang, false)}
+          {describeHand(hand, nameOf, lang)}
         </p>
         <p class="confirm-message">All four rounds are done. If this hand is right, end the game to see the final standings.</p>
         {error && <div class="entry-error">{error}</div>}

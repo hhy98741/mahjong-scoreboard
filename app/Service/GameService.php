@@ -217,6 +217,81 @@ final class GameService
         return $this->assemblePayload($gameId);
     }
 
+    /**
+     * Corrects a mis-entered hand while the game is still running (D36), then
+     * replays the whole game: a different winner can change who dealt every
+     * later hand, so their stored round/dealer columns are rewritten to match.
+     *
+     * @param array<string,mixed> $input same shape as recordHand()
+     * @return array<string,mixed>|null null if the game, or the hand within it, does not exist
+     */
+    public function editHand(int $gameId, int $handId, array $input): ?array
+    {
+        $outcome = is_string($input['outcome'] ?? null) ? $input['outcome'] : '';
+        if (!in_array($outcome, ['win', 'draw', 'penalty'], true)) {
+            throw new DomainException("outcome must be 'win', 'draw', or 'penalty'.");
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $game = $this->games->lockForUpdate($gameId);
+            if ($game === null) {
+                $this->pdo->rollBack();
+                return null;
+            }
+            if ($game['status'] !== 'in_progress') {
+                throw new ConflictException('Hands can only be edited while the game is in progress.');
+            }
+
+            $handRows = $this->hands->listForGame($gameId);
+            $index = array_search($handId, array_column($handRows, 'id'), true);
+            if ($index === false) {
+                $this->pdo->rollBack();
+                return null;
+            }
+
+            [$handRow, $deltas] = $this->resolveHand(
+                $outcome,
+                $input,
+                Ruleset::fromArray($game['ruleset_snapshot']),
+                array_values($game['seats']),
+                $game['min_faan'],
+                $game['max_faan']
+            );
+            $this->hands->updateResult($handId, $handRow, $deltas);
+
+            $handRows[$index]['outcome'] = $outcome;
+            $handRows[$index]['winner_player_id'] = $handRow['winner_player_id'] ?? null;
+            $handRows[$index]['scores'] = $deltas;
+
+            $state = GameState::initial($game['seats']);
+            foreach ($handRows as $h) {
+                if ($state->isComplete) {
+                    $lastPlayed = $h['hand_number'] - 1;
+                    throw new DomainException(
+                        "With this change the fourth round would have finished at hand #{$lastPlayed}, but later hands are already recorded. Undo those first."
+                    );
+                }
+                if ($h['round_wind'] !== $state->roundWind || $h['dealer_wind_index'] !== $state->dealerWindIndex) {
+                    $this->hands->updateTableState($h['id'], $state->roundWind, $state->dealerWindIndex);
+                }
+                $state = $state->applyHand($h['outcome'], $h['winner_player_id'], $h['scores']);
+            }
+            if ($state->isComplete) {
+                $this->games->endGame($gameId, 'completed');
+            }
+
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        return $this->assemblePayload($gameId);
+    }
+
     /** @return array<string,mixed>|null null if the game does not exist */
     public function undoLastHand(int $gameId): ?array
     {

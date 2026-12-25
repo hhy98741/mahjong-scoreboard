@@ -7,9 +7,10 @@ namespace App\Repo;
 use PDO;
 
 /**
- * Pure data access for the append-only `hands` + `hand_scores` log.
- * See docs-initial-build/01-data-model.md: never UPDATE a row here; undo deletes the
- * highest hand_number.
+ * Pure data access for the ordered `hands` + `hand_scores` log. Hands are only
+ * ever added at the end or undone from the end; a hand already in the log may
+ * be corrected while its game is running, but only through
+ * GameService::editHand(), which replays the game afterwards (D36).
  */
 final class HandRepo
 {
@@ -98,6 +99,38 @@ final class HandRepo
         }
 
         return $handId;
+    }
+
+    /**
+     * Replaces what happened in a hand, keeping its id, number, recorder and time.
+     *
+     * @param array{outcome:string, winner_player_id?:?int, faan?:?int, win_type?:?string, discarder_player_id?:?int, liable_player_id?:?int, base_points?:?int, offender_player_id?:?int, penalty_per_player?:?int, note?:?string} $hand
+     * @param array<int,int> $deltas playerId => delta, one per seated player
+     */
+    public function updateResult(int $handId, array $hand, array $deltas): void
+    {
+        $this->pdo->prepare(
+            'UPDATE hands SET outcome = ?, winner_player_id = ?, faan = ?, win_type = ?, discarder_player_id = ?,
+                    liable_player_id = ?, base_points = ?, offender_player_id = ?, penalty_per_player = ?, note = ?
+             WHERE id = ?'
+        )->execute([
+            $hand['outcome'], $hand['winner_player_id'] ?? null, $hand['faan'] ?? null, $hand['win_type'] ?? null,
+            $hand['discarder_player_id'] ?? null, $hand['liable_player_id'] ?? null, $hand['base_points'] ?? null,
+            $hand['offender_player_id'] ?? null, $hand['penalty_per_player'] ?? null, $hand['note'] ?? null,
+            $handId,
+        ]);
+
+        $scoreStmt = $this->pdo->prepare('UPDATE hand_scores SET points_delta = ? WHERE hand_id = ? AND player_id = ?');
+        foreach ($deltas as $playerId => $delta) {
+            $scoreStmt->execute([$delta, $handId, $playerId]);
+        }
+    }
+
+    /** Rewrites the replay-derived "before this hand" columns. */
+    public function updateTableState(int $handId, int $roundWind, int $dealerWindIndex): void
+    {
+        $this->pdo->prepare('UPDATE hands SET round_wind = ?, dealer_wind_index = ? WHERE id = ?')
+            ->execute([$roundWind, $dealerWindIndex, $handId]);
     }
 
     /** Deletes the highest hand_number row for the game; cascades to hand_scores. Caller checks maxHandNumber() > 0 first. */

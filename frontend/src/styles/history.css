@@ -409,6 +409,19 @@
   stroke-dasharray: 4 4;
 }
 
+.score-chart-section {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.score-chart-section-detail {
+  fill: var(--text-dim);
+  font-size: 12px;
+  font-weight: 400;
+}
+
 .score-chart-axis-label {
   fill: var(--text-dim);
   font-size: 11px;

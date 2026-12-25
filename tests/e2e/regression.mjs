@@ -128,8 +128,8 @@ function isOver(api) {
 }
 
 // D31: a running game is an unranked hands-won tally in seat order; a finished
-// one is ranked by net points. Points are only on screen once it is over, or
-// while peeking.
+// one is ranked by net points. Totals are only on screen once it is over, or
+// while peeking; each hand's own points always show in the hand history.
 async function assertStandings(page, api, label, showPoints, over) {
   const wonBy = (seat) => api.hands.filter((h) => h.winner_player_id === seat.player.id).length;
   const heading = await page.locator('.standings-heading span').first().textContent();
@@ -156,19 +156,17 @@ async function assertStandings(page, api, label, showPoints, over) {
   });
 }
 
-async function assertLastHandRow(page, api, label, showPoints) {
+async function assertLastHandRow(page, api, label) {
   if (api.hands.length === 0) return;
   const hand = api.hands[0];
   const firstRow = page.locator('.hand-row').first();
   const numText = (await firstRow.locator('.hand-number').innerText()).trim();
   check(`${label}: newest hand row number`, numText === `#${hand.hand_number}`, `got "${numText}"`);
 
-  if (!showPoints) {
-    check(`${label}: hand deltas hidden`, (await page.locator('.hand-deltas').count()) === 0, '');
-    const penaltyShown = (await page.locator('.hand-history-list').innerText()).includes(' pays ');
-    check(`${label}: penalty amount hidden`, !penaltyShown, '');
-    return;
-  }
+  // D36: every hand is editable while the game runs, none once it has ended.
+  const editButtons = await page.locator('.hand-edit-btn').count();
+  const wantButtons = isOver(api) ? 0 : api.hands.length;
+  check(`${label}: edit buttons`, editButtons === wantButtons, `${editButtons} vs ${wantButtons}`);
 
   const deltasText = await firstRow.locator('.hand-deltas').innerText();
   for (const seat of api.seats) {
@@ -199,7 +197,7 @@ async function assertGameState(page, gameId, label, { peeking = false, awaitingR
     .catch(() => {});
   await assertDiamond(page, api, label);
   await assertStandings(page, api, label, showPoints, over);
-  await assertLastHandRow(page, api, label, showPoints);
+  await assertLastHandRow(page, api, label);
   // The DOM shape (row/element counts) can already match while EntryBar's
   // own `submitting` flag and form reset are still one tick behind — give
   // it a beat before the caller's next action.
@@ -374,6 +372,14 @@ async function undoHand(page, gameId) {
   must(resp.ok(), `undo failed: ${resp.status()}`);
 }
 
+async function saveHandEdit(page, gameId) {
+  const [resp] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes(`/api/games/${gameId}/hands/`) && r.request().method() === 'PUT'),
+    page.click('.edit-hand-card button:has-text("Save changes")'),
+  ]);
+  must(resp.ok(), `edit hand failed: ${resp.status()} ${await resp.text()}`);
+}
+
 // D32: the dialog after the completing hand.
 async function undoFromLastHandDialog(page, gameId) {
   const [resp] = await Promise.all([
@@ -502,9 +508,21 @@ async function checkHistoryReports(page, players, gameIds) {
   await page.click(`a.game-card-action[href="#/history/game/${gameIds.n4}"]`);
   await page.waitForSelector('.history-page');
   const detailApi = await getGameState(page, gameIds.n4);
-  await assertLastHandRow(page, detailApi, 'game detail n4', true);
+  await assertLastHandRow(page, detailApi, 'game detail n4');
   const rowCount = await page.locator('.hand-row').count();
   check('game detail: hand row count matches API', rowCount === detailApi.hands.length, `${rowCount} vs ${detailApi.hands.length}`);
+
+  // One label per round played, a dotted line at each change of round.
+  await page.waitForSelector('.score-chart-section');
+  const wantRounds = [...new Set(detailApi.hands.map((h) => h.round_wind))].sort().map((w) => `${WIND_NAMES[w]} Round`);
+  const sections = await page.$$eval('.score-chart-section', (nodes) => nodes.map((n) => n.textContent.trim()));
+  check(
+    'game detail: chart names each round with its time',
+    sections.length === wantRounds.length && sections.every((s, k) => s.startsWith(wantRounds[k]) && /\d+ min$/.test(s)),
+    JSON.stringify(sections)
+  );
+  check('game detail: chart round lines', (await page.locator('.score-chart-boundary').count()) === wantRounds.length - 1, '');
+
   await page.click('a:has-text("History")');
   await page.waitForSelector('.history-page');
   await setAllTimeAllPlayersFilter(page);
@@ -651,6 +669,25 @@ async function main() {
     await recordWinKeyboard(page, g1, { winnerChair: 0, winType: 'discard', discarderChair: 1, bao: false, faan: 12 });
     api = await assertGameState(page, g1, 'game1 after redo');
     check('game1: redo reached South round again', api.state.round_wind === 1 && api.state.dealer_wind_index === 0, JSON.stringify(api.state));
+
+    // Correct an early hand (D36): hand 4 becomes a dealer win, so the deal never
+    // passed there and every later hand's dealer shifts; then put it back.
+    const wrapped = api.state;
+    await page.click('button[aria-label="Edit hand 4"]');
+    await page.locator('.edit-hand-card [aria-label="Winner"] .player-btn', { hasText: names.ann }).click();
+    check('game1: edit warns that the deal shifts', (await page.locator('.edit-hand-notice').count()) === 1, '');
+    await settledPress(page, 'y'); // board shortcuts are off behind the dialog
+    await saveHandEdit(page, g1);
+    api = await assertGameState(page, g1, 'game1 after edit');
+    const edited = api.hands.find((h) => h.hand_number === 4);
+    check('game1: edit saved', edited.winner_player_id === ids.ann && edited.discarder_player_id === ids.cat, JSON.stringify(edited));
+    check('game1: edit shifted the deal back', api.state.round_wind === 0 && api.hands.length === 7, JSON.stringify(api.state));
+
+    await page.click('button[aria-label="Edit hand 4"]');
+    await page.locator('.edit-hand-card [aria-label="Winner"] .player-btn', { hasText: names.ben }).click();
+    await saveHandEdit(page, g1);
+    api = await assertGameState(page, g1, 'game1 after edit back');
+    check('game1: edit back restored the table', JSON.stringify(api.state) === JSON.stringify(wrapped), JSON.stringify(api.state));
 
     await checkInProgressCard(page, g1);
     await page.click('.scoreboard-menu button:has-text("Show points")');

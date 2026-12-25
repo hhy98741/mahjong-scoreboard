@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError } from '../api.ts';
+import { duration, gameSpan, gameWhen } from '../gameTime.ts';
 import { lang, session } from '../store.ts';
 import { Confirm } from '../components/Confirm.tsx';
 import { StatsFilterBar } from '../components/StatsFilterBar.tsx';
@@ -96,19 +97,6 @@ function summarizeMargin(game: GameSummary): { winnerName: string; margin: numbe
   return { winnerName: winner.player.name, margin: runnerUp ? winner.total - runnerUp.total : winner.total };
 }
 
-function duration(startedAt: string, endedAt: string | null): string {
-  if (endedAt === null) return 'In progress';
-  const ms = new Date(endedAt).getTime() - new Date(startedAt).getTime();
-  const minutes = Math.max(0, Math.round(ms / 60000));
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-
-function gameWhen(game: GameSummary): string {
-  const d = new Date(game.started_at);
-  return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-}
-
 function GamesTab({ filters, onDeleted }: { filters: StatsFilters; onDeleted: () => void }) {
   const isAdmin = session.value?.is_admin ?? false; // the API enforces this too
   const [deleteTarget, setDeleteTarget] = useState<GameSummary | null>(null);
@@ -171,7 +159,7 @@ function GamesTab({ filters, onDeleted }: { filters: StatsFilters; onDeleted: ()
             <li class="game-card" key={game.id}>
               <div class="game-card-header">
                 <span class="game-card-date">
-                  {gameWhen(game)}
+                  {gameSpan(game)}
                 </span>
                 {game.name && <span class="game-card-name">{game.name}</span>}
                 <span class={`game-status-badge game-status-${game.status}`}>{gameStatusLabel(game.status)}</span>
@@ -185,7 +173,7 @@ function GamesTab({ filters, onDeleted }: { filters: StatsFilters; onDeleted: ()
               </div>
               <div class="game-card-footer">
                 <span>{game.player_count} players</span>
-                <span>{duration(game.started_at, game.ended_at)}</span>
+                <span>{game.ended_at === null ? 'In progress' : duration(game.started_at, game.ended_at)}</span>
                 {summary && <span>{summary.winnerName} won by {summary.margin}</span>}
               </div>
               <div class="game-card-actions">

@@ -27,6 +27,7 @@ interface EntryBarProps {
   lang: Lang;
   awaitingReveal: boolean; // the last hand is in, but not yet accepted (D32)
   onReveal: () => void;
+  editingHand: boolean; // the edit dialog is open and owns the keyboard
 }
 
 type WinType = 'discard' | 'self_pick';
@@ -43,7 +44,7 @@ function isTextInputFocused(): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
 }
 
-export function EntryBar({ payload, lang, awaitingReveal, onReveal }: EntryBarProps) {
+export function EntryBar({ payload, lang, awaitingReveal, onReveal, editingHand }: EntryBarProps) {
   const { game, ruleset, seats, state, hands } = payload;
   // Naturally finishing all four rounds sets state.is_complete; End game (menu
   // bar) sets game.status to 'abandoned' without necessarily finishing the
@@ -232,6 +233,7 @@ export function EntryBar({ payload, lang, awaitingReveal, onReveal }: EntryBarPr
     function handleKeyDown(e: KeyboardEvent): void {
       // The last-hand dialog is answered by its own two buttons only.
       if (awaitingReveal) return;
+      if (editingHand) return;
       if (isTextInputFocused()) return;
 
       const key = e.key;
@@ -358,6 +360,7 @@ export function EntryBar({ payload, lang, awaitingReveal, onReveal }: EntryBarPr
     game.max_faan,
     isComplete,
     awaitingReveal,
+    editingHand,
     hands,
     winnerId,
     winType,

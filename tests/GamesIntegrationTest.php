@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use App\Domain\DomainException;
 use App\Domain\GameState;
 use App\Repo\Db;
 use App\Repo\GameRepo;
@@ -204,6 +205,91 @@ final class GamesIntegrationTest extends TestCase
             );
 
             $this->assertVerifyReportsNoDrift();
+        } finally {
+            self::$games->hardDelete($gameId);
+            foreach ($playerIds as $playerId) {
+                self::$players->softDelete($playerId);
+            }
+        }
+    }
+
+    public function testEditHandReplaysLaterHandsAndIsRefusedOnceOver(): void
+    {
+        $playerIds = $this->makePlayers(2);
+        [$east, $south] = $playerIds;
+        $created = self::$service->createGame([
+            'ruleset_id' => $this->findHongKongStandardRulesetId(),
+            'player_count' => 2,
+            'min_faan' => 0,
+            'max_faan' => 13,
+            'seats' => [['wind' => 0, 'player_id' => $east], ['wind' => 1, 'player_id' => $south]],
+        ], null);
+        $gameId = $created['game']['id'];
+        $win = static fn (int $winner, int $faan = 3): array => [
+            'outcome' => 'win', 'winner_player_id' => $winner, 'faan' => $faan, 'win_type' => 'self_pick',
+        ];
+
+        try {
+            self::$service->recordHand($gameId, $win($south), null);          // deal passes to South
+            self::$service->recordHand($gameId, ['outcome' => 'draw'], null); // South deals again
+            $before = self::$service->recordHand($gameId, $win($east), null); // South round, East deals
+            $this->assertSame(1, $before['state']['round_wind']);
+            $first = $before['hands'][2];
+
+            // Hand 1 was really a dealer win: the deal never passed.
+            $after = self::$service->editHand($gameId, $first['id'], $win($east, 5));
+            $this->assertSame([3, 2, 1], array_column($after['hands'], 'hand_number'));
+            $this->assertSame([0, 0, 0], array_column($after['hands'], 'dealer_wind_index'));
+            $this->assertSame([0, 0, 0], array_column($after['hands'], 'round_wind'));
+            $this->assertSame(0, $after['state']['dealer_wind_index']);
+            $edited = $after['hands'][2];
+            $this->assertSame($first['id'], $edited['id']);
+            $this->assertSame($first['created_at'], $edited['created_at']);
+            $this->assertSame(5, $edited['faan']);
+            $this->assertGreaterThan(0, $after['seats'][0]['total']);
+            $this->assertSame(0, array_sum(array_column($after['seats'], 'total')));
+            $this->assertVerifyReportsNoDrift();
+
+            // Changing the outcome clears the columns the new one does not use.
+            $after = self::$service->editHand($gameId, $first['id'], ['outcome' => 'penalty', 'offender_player_id' => $south, 'penalty_per_player' => 7]);
+            $this->assertNull($after['hands'][2]['winner_player_id']);
+            $this->assertSame(7, ((array) $after['hands'][2]['scores'])[$east]);
+            $after = self::$service->editHand($gameId, $first['id'], ['outcome' => 'draw']);
+            $this->assertNull($after['hands'][2]['penalty_per_player']);
+            $this->assertVerifyReportsNoDrift();
+
+            // A hand that is not in this game is not found.
+            $this->assertNull(self::$service->editHand($gameId, 0, ['outcome' => 'draw']));
+
+            // Three hands so far, all with East dealing. Pass the deal seven
+            // times: one short of the eight that finish the game.
+            $result = $after;
+            for ($i = 0; $i < 7; $i++) {
+                $result = self::$service->recordHand($gameId, $win($result['state']['dealer_wind_index'] === 0 ? $south : $east), null);
+            }
+            $this->assertSame('in_progress', $result['game']['status']);
+
+            // One more pass early on, with a hand after the finish, is refused
+            // and leaves nothing half-written.
+            $dealer = $result['state']['dealer_wind_index'] === 0 ? $east : $south;
+            $result = self::$service->recordHand($gameId, $win($dealer), null);
+            try {
+                self::$service->editHand($gameId, $first['id'], $win($south));
+                $this->fail('expected DomainException — the game would finish before its last hand');
+            } catch (DomainException) {
+                $this->assertEquals($result, self::$service->assemblePayload($gameId));
+            }
+
+            // Making the last hand itself the final pass completes the game...
+            $other = $dealer === $east ? $south : $east;
+            $done = self::$service->editHand($gameId, $result['hands'][0]['id'], $win($other));
+            $this->assertSame('completed', $done['game']['status']);
+            $this->assertNotNull($done['game']['ended_at']);
+            $this->assertVerifyReportsNoDrift();
+
+            // ...and a finished game can no longer be edited.
+            $this->expectException(ConflictException::class);
+            self::$service->editHand($gameId, $first['id'], ['outcome' => 'draw']);
         } finally {
             self::$games->hardDelete($gameId);
             foreach ($playerIds as $playerId) {

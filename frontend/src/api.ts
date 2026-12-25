@@ -169,6 +169,8 @@ export const api = {
 
   recordHand: (gameId: number, hand: HandRequest): Promise<GameStatePayload> =>
     request('POST', `/api/games/${gameId}/hands`, hand),
+  editHand: (gameId: number, handId: number, body: HandRequest): Promise<GameStatePayload> =>
+    request('PUT', `/api/games/${gameId}/hands/${handId}`, body),
   undoLastHand: (gameId: number): Promise<GameStatePayload> => request('DELETE', `/api/games/${gameId}/hands/last`),
   endGame: (gameId: number, status: Extract<GameStatus, 'completed' | 'abandoned'>): Promise<GameStatePayload> =>
     request('POST', `/api/games/${gameId}/end`, { status }),
