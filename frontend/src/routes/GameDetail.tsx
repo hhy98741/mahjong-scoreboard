@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError } from '../api.ts';
-import { HandHistory } from '../components/HandHistory.tsx';
+import { describeHand, HandHistory, signed } from '../components/HandHistory.tsx';
 import { ScoreChart } from '../components/ScoreChart.tsx';
 import type { ChartSection } from '../components/ScoreChart.tsx';
 import { duration, gameSpan } from '../gameTime.ts';
@@ -36,6 +36,37 @@ function roundSections(game: GameStatePayload, curve: GameCurve, lang: Lang): Ch
       detail: duration(startedAt, hands[last]!.created_at),
     };
   });
+}
+
+// The graph's pop-up: what happened on one hand, and where it left everyone.
+function HandDetail({ game, handNumber, totals }: { game: GameStatePayload; handNumber: number; totals: Record<string, number> }) {
+  const hand = game.hands.find((h) => h.hand_number === handNumber);
+  if (!hand) return null;
+  const nameOf = (id: number | null): string => game.seats.find((s) => s.player.id === id)?.player.name ?? '';
+  return (
+    <>
+      <div class="hand-detail-title">
+        Hand #{hand.hand_number} · {roundLabel(hand.round_wind, lang.value)}
+      </div>
+      <div>{describeHand(hand, nameOf, lang.value)}</div>
+      <table>
+        <tbody>
+          {game.seats.map(({ player }) => {
+            const delta = hand.scores[String(player.id)] ?? 0;
+            return (
+              <tr key={player.id}>
+                <td>
+                  <span style={{ color: player.color }}>●</span> {player.name}
+                </td>
+                <td class={delta === 0 ? 'text-dim' : delta < 0 ? 'negative' : 'positive'}>{signed(delta)}</td>
+                <td>{game.game.starting_points + (totals[String(player.id)] ?? 0)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </>
+  );
 }
 
 export function GameDetail({ id }: GameDetailProps) {
@@ -92,6 +123,10 @@ export function GameDetail({ id }: GameDetailProps) {
                   }))}
                   sections={roundSections(game, curve, lang.value)}
                   baseline={game.game.starting_points}
+                  renderDetail={(i) => {
+                    const point = curve.points[i];
+                    return point && <HandDetail game={game} handNumber={point.hand_number} totals={point.totals} />;
+                  }}
                 />
                 <div class="chart-legend">
                   {curve.players.map((p) => (

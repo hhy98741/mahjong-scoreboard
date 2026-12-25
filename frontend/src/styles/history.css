@@ -427,6 +427,60 @@
   font-size: 11px;
 }
 
+.score-chart-wrap {
+  position: relative;
+  touch-action: pan-y; /* a finger can slide along the hands; the page still scrolls */
+}
+
+.score-chart-hover {
+  pointer-events: none;
+}
+
+.score-chart-hover line {
+  stroke: var(--text-dim);
+  stroke-width: 1;
+}
+
+.score-chart-hover circle {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.score-chart-detail {
+  position: absolute;
+  z-index: 10;
+  width: max-content;
+  max-width: min(420px, 90vw);
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+  font-size: 0.95rem;
+  pointer-events: none;
+}
+
+.hand-detail-title {
+  margin-bottom: 0.2rem;
+  font-weight: 700;
+}
+
+.score-chart-detail table {
+  width: 100%;
+  margin-top: 0.5rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-chart-detail td {
+  padding: 0.1rem 0;
+}
+
+.score-chart-detail td + td {
+  padding-left: 1.2rem;
+  text-align: right;
+}
+
 .chart-legend {
   display: flex;
   gap: 1rem;

@@ -521,6 +521,27 @@ async function checkHistoryReports(page, players, gameIds) {
     sections.length === wantRounds.length && sections.every((s, k) => s.startsWith(wantRounds[k]) && /\d+ min$/.test(s)),
     JSON.stringify(sections)
   );
+  // Pointing at either end of the graph names the first and last hand.
+  const chart = page.locator('.score-chart');
+  const box = await chart.boundingBox();
+  for (const [x, hand] of [[box.width * 0.06, detailApi.hands.at(-1)], [box.width * 0.98, detailApi.hands[0]]]) {
+    await chart.hover({ position: { x, y: box.height / 2 } });
+    const text = await page.locator('.score-chart-detail').innerText();
+    const shown = detailApi.seats.every((s) => {
+      const delta = hand.scores[String(s.player.id)];
+      return text.includes(s.player.name) && text.includes(`${delta < 0 ? '−' : '+'}${Math.abs(delta)}`);
+    });
+    check(`game detail: chart pop-up for hand ${hand.hand_number}`, text.includes(`Hand #${hand.hand_number} `) && shown, text);
+    check('game detail: one dot per player', (await page.locator('.score-chart-hover circle').count()) === detailApi.seats.length, '');
+  }
+  const lastText = await page.locator('.score-chart-detail').innerText();
+  check(
+    'game detail: pop-up on the last hand shows final totals',
+    detailApi.seats.every((s) => lastText.includes(String(detailApi.game.starting_points + s.total))),
+    lastText
+  );
+  await page.mouse.move(0, 0);
+  check('game detail: pop-up closes', (await page.locator('.score-chart-detail').count()) === 0, '');
   check('game detail: chart round lines', (await page.locator('.score-chart-boundary').count()) === wantRounds.length - 1, '');
 
   await page.click('a:has-text("History")');

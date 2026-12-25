@@ -30,11 +30,9 @@ export function HandHistory({ hands, seats, lang, onEdit }: HandHistoryProps) {
               <div class="hand-deltas">
                 {seats.map((seat) => {
                   const delta = hand.scores[String(seat.player.id)] ?? 0;
-                  const sign = delta < 0 ? '−' : '+';
                   return (
                     <span key={seat.player.id} class={delta < 0 ? 'negative' : 'positive'} style={{ marginRight: '0.7em' }}>
-                      {seat.player.name} {sign}
-                      {Math.abs(delta)}
+                      {seat.player.name} {signed(delta)}
                     </span>
                   );
                 })}
@@ -50,6 +48,11 @@ export function HandHistory({ hands, seats, lang, onEdit }: HandHistoryProps) {
       </ul>
     </div>
   );
+}
+
+/** Points won or lost, always with a sign: "+48", "−16", "+0". */
+export function signed(points: number): string {
+  return `${points < 0 ? '−' : '+'}${Math.abs(points)}`;
 }
 
 export function describeHand(hand: Hand, nameOf: (id: number | null) => string, lang: Lang) {

@@ -4,6 +4,9 @@
 // (docs-initial-build/06-history-reports.md #2, #4). Every chart needs a table fallback
 // beneath it per that spec — callers render one, this component only draws.
 
+import { useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+
 interface Series {
   id: number;
   name: string;
@@ -26,13 +29,16 @@ interface ScoreChartProps {
   series: Series[];
   sections?: ChartSection[]; // left to right
   height?: number;
+  // Contents of the pop-up shown while pointing at x position `index`. Without
+  // it the chart does not respond to the pointer.
+  renderDetail?: (index: number) => ComponentChildren;
   // Reference line + forced-into-domain value: 0 for a cumulative net-points
   // chart (PlayerDetail), starting_points for a single game's absolute score
   // curve (GameDetail) — see D30.
   baseline?: number;
 }
 
-export function ScoreChart({ series, sections = [], height = 240, baseline = 0 }: ScoreChartProps) {
+export function ScoreChart({ series, sections = [], height = 240, baseline = 0, renderDetail }: ScoreChartProps) {
   const width = 800;
   const padding = { top: sections.length > 0 ? 48 : 12, right: 12, bottom: 12, left: 44 };
   const innerWidth = width - padding.left - padding.right;
@@ -61,35 +67,80 @@ export function ScoreChart({ series, sections = [], height = 240, baseline = 0 }
     limit = labelX[i]! - LABEL_WIDTH;
   }
 
+  // The point nearest the pointer, and where the pointer is inside the wrapper.
+  const [hover, setHover] = useState<{ index: number; x: number; y: number; width: number } | null>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+
+  function onPointer(e: PointerEvent): void {
+    const box = wrap.current?.getBoundingClientRect();
+    if (!renderDetail || !box) return;
+    const x = e.clientX - box.left;
+    const plotted = ((x / box.width) * width - padding.left) / innerWidth;
+    const index = Math.max(0, Math.min(maxLen - 1, Math.round(plotted * (maxLen - 1))));
+    setHover({ index, x, y: e.clientY - box.top, width: box.width });
+  }
+
+  const hovered = renderDetail && hover && hover.index < maxLen ? hover : null;
+  const onRight = hovered !== null && hovered.x > hovered.width / 2;
+
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} class="score-chart" role="img" aria-label="Cumulative points chart">
-      <line x1={padding.left} y1={baselineY} x2={width - padding.right} y2={baselineY} class="score-chart-zero" />
-      {sections.slice(1).map(({ from }) => (
-        <line key={from} x1={xAt(from)} y1={padding.top} x2={xAt(from)} y2={height - padding.bottom} class="score-chart-boundary" />
-      ))}
-      {sections.map(({ from, label, detail }, i) => (
-        <text key={from} x={labelX[i]} y={18} class="score-chart-section">
-          {label}
-          <tspan x={labelX[i]} dy={15} class="score-chart-section-detail">
-            {detail}
-          </tspan>
+    <div
+      class="score-chart-wrap"
+      ref={wrap}
+      onPointerDown={onPointer}
+      onPointerMove={onPointer}
+      // Lifting a finger also "leaves"; keep the pop-up so it can be read.
+      onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)}
+    >
+      <svg viewBox={`0 0 ${width} ${height}`} class="score-chart" role="img" aria-label="Cumulative points chart">
+        <line x1={padding.left} y1={baselineY} x2={width - padding.right} y2={baselineY} class="score-chart-zero" />
+        {sections.slice(1).map(({ from }) => (
+          <line key={from} x1={xAt(from)} y1={padding.top} x2={xAt(from)} y2={height - padding.bottom} class="score-chart-boundary" />
+        ))}
+        {sections.map(({ from, label, detail }, i) => (
+          <text key={from} x={labelX[i]} y={18} class="score-chart-section">
+            {label}
+            <tspan x={labelX[i]} dy={15} class="score-chart-section-detail">
+              {detail}
+            </tspan>
+          </text>
+        ))}
+        <text x={4} y={yAt(dataMax) + 4} class="score-chart-axis-label">
+          {Math.round(dataMax)}
         </text>
-      ))}
-      <text x={4} y={yAt(dataMax) + 4} class="score-chart-axis-label">
-        {Math.round(dataMax)}
-      </text>
-      <text x={4} y={yAt(dataMin) + 4} class="score-chart-axis-label">
-        {Math.round(dataMin)}
-      </text>
-      {baseline !== dataMax && baseline !== dataMin && (
-        <text x={4} y={baselineLabelY + 4} class="score-chart-axis-label">
-          {baseline}
+        <text x={4} y={yAt(dataMin) + 4} class="score-chart-axis-label">
+          {Math.round(dataMin)}
         </text>
+        {baseline !== dataMax && baseline !== dataMin && (
+          <text x={4} y={baselineLabelY + 4} class="score-chart-axis-label">
+            {baseline}
+          </text>
+        )}
+        {series.map((s) => {
+          const d = s.points.map((v, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${yAt(v)}`).join(' ');
+          return <path key={s.id} d={d} fill="none" stroke={s.color} stroke-width="2.5" />;
+        })}
+        {hovered && (
+          <g class="score-chart-hover">
+            <line x1={xAt(hovered.index)} y1={padding.top} x2={xAt(hovered.index)} y2={height - padding.bottom} />
+            {series.map((s) => {
+              const v = s.points[hovered.index];
+              return v === undefined ? null : <circle key={s.id} cx={xAt(hovered.index)} cy={yAt(v)} r={5} fill={s.color} />;
+            })}
+          </g>
+        )}
+      </svg>
+      {hovered && (
+        <div
+          class="score-chart-detail"
+          style={{
+            top: `${hovered.y + 14}px`,
+            ...(onRight ? { right: `${hovered.width - hovered.x + 14}px` } : { left: `${hovered.x + 14}px` }),
+          }}
+        >
+          {renderDetail!(hovered.index)}
+        </div>
       )}
-      {series.map((s) => {
-        const d = s.points.map((v, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${yAt(v)}`).join(' ');
-        return <path key={s.id} d={d} fill="none" stroke={s.color} stroke-width="2.5" />;
-      })}
-    </svg>
+    </div>
   );
 }
