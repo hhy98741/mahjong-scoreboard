@@ -20,15 +20,48 @@ export interface ChartSection {
   to: number;
   label: string;
   detail: string;
-  note?: string; // a third line, below the detail
+}
+
+/** Something that happened between two points, e.g. a break between hands. */
+export interface ChartGap {
+  after: number; // index of the point before it: -1 is before the first point
+  name: string; // may be empty
+  detail: string;
 }
 
 const AXIS_LABEL_HEIGHT = 13; // keeps the y-axis labels from overlapping
 const LABEL_WIDTH = 115; // room for the longest section label, in viewBox units
+const GAP_LABEL_ROOM = 18; // extra height for the gap labels under the plot
+const GAP_NAME_MAX = 18; // characters
+
+/** Rough width of an 11px label; Chinese characters are about twice as wide. */
+function gapLabelWidth(text: string): number {
+  return [...text].reduce((sum, ch) => sum + (ch > '\u2e80' ? 11 : 6.2), 10);
+}
+
+/**
+ * Centers for a row of labels: each as near its wanted center as it can be
+ * without overlapping a neighbor or leaving 0..rowWidth. Needs them to fit.
+ */
+function placeLabels(wanted: number[], widths: number[], rowWidth: number): number[] {
+  const centers = [...wanted];
+  let edge = 0;
+  for (let i = 0; i < centers.length; i++) {
+    centers[i] = Math.max(centers[i]!, edge + widths[i]! / 2);
+    edge = centers[i]! + widths[i]! / 2;
+  }
+  edge = rowWidth;
+  for (let i = centers.length - 1; i >= 0; i--) {
+    centers[i] = Math.min(centers[i]!, edge - widths[i]! / 2);
+    edge = centers[i]! - widths[i]! / 2;
+  }
+  return centers;
+}
 
 interface ScoreChartProps {
   series: Series[];
   sections?: ChartSection[]; // left to right
+  gaps?: ChartGap[]; // left to right, at most one per `after`
   height?: number;
   // Contents of the pop-up shown while pointing at x position `index`. Without
   // it the chart does not respond to the pointer.
@@ -39,9 +72,11 @@ interface ScoreChartProps {
   baseline?: number;
 }
 
-export function ScoreChart({ series, sections = [], height = 240, baseline = 0, renderDetail }: ScoreChartProps) {
+export function ScoreChart({ series, sections = [], gaps = [], height: plainHeight = 240, baseline = 0, renderDetail }: ScoreChartProps) {
   const width = 800;
-  const padding = { top: sections.length === 0 ? 12 : sections.some((s) => s.note) ? 62 : 48, right: 12, bottom: 12, left: 44 };
+  const gapRoom = gaps.length > 0 ? GAP_LABEL_ROOM : 0;
+  const height = plainHeight + gapRoom;
+  const padding = { top: sections.length > 0 ? 48 : 12, right: 12, bottom: 12 + gapRoom, left: 44 };
   const innerWidth = width - padding.left - padding.right;
   const innerHeight = height - padding.top - padding.bottom;
 
@@ -58,15 +93,26 @@ export function ScoreChart({ series, sections = [], height = 240, baseline = 0, 
   // Sits on its line, nudged only when the highest or lowest label is in the way.
   const baselineLabelY = Math.min(Math.max(baselineY, yAt(dataMax) + AXIS_LABEL_HEIGHT), yAt(dataMin) - AXIS_LABEL_HEIGHT);
 
-  // Center each label over its section, then nudge left, from the last one
-  // back, wherever a short section would push it off the edge or into the next.
-  const labelX: number[] = [];
-  let limit = width - LABEL_WIDTH / 2;
-  for (let i = sections.length - 1; i >= 0; i--) {
-    const { from, to } = sections[i]!;
-    labelX[i] = Math.max(LABEL_WIDTH / 2, Math.min((xAt(from) + xAt(to)) / 2, limit));
-    limit = labelX[i]! - LABEL_WIDTH;
-  }
+  const labelX = placeLabels(
+    sections.map(({ from, to }) => (xAt(from) + xAt(to)) / 2),
+    sections.map(() => LABEL_WIDTH),
+    width
+  );
+
+  // A gap fills the space between its two points; before the first or after
+  // the last there is none, so it narrows to a line at that end.
+  const bands = gaps.map(({ after }) => ({ left: xAt(Math.max(0, after)), right: xAt(Math.min(maxLen - 1, after + 1)) }));
+  const fullLabels = gaps.map(({ name, detail }) => {
+    const short = name.length > GAP_NAME_MAX ? `${name.slice(0, GAP_NAME_MAX - 1).trimEnd()}…` : name;
+    return short === '' ? detail : `${short} · ${detail}`;
+  });
+  const namesFit = fullLabels.reduce((sum, l) => sum + gapLabelWidth(l), 0) <= width;
+  const gapLabels = namesFit ? fullLabels : gaps.map((g) => g.detail);
+  const gapLabelX = placeLabels(
+    bands.map(({ left, right }) => (left + right) / 2),
+    gapLabels.map(gapLabelWidth),
+    width
+  );
 
   // The point nearest the pointer, and where the pointer is inside the wrapper.
   const [hover, setHover] = useState<{ index: number; x: number; y: number; width: number } | null>(null);
@@ -95,20 +141,25 @@ export function ScoreChart({ series, sections = [], height = 240, baseline = 0, 
     >
       <svg viewBox={`0 0 ${width} ${height}`} class="score-chart" role="img" aria-label="Cumulative points chart">
         <line x1={padding.left} y1={baselineY} x2={width - padding.right} y2={baselineY} class="score-chart-zero" />
+        {bands.map(({ left, right }, i) => (
+          <g key={gaps[i]!.after} class="score-chart-gap">
+            <rect x={left} y={padding.top} width={right - left} height={innerHeight} />
+            <line x1={left} y1={padding.top} x2={left} y2={height - padding.bottom} />
+            {right > left && <line x1={right} y1={padding.top} x2={right} y2={height - padding.bottom} />}
+            <text x={gapLabelX[i]} y={height - 9}>
+              {gapLabels[i]}
+            </text>
+          </g>
+        ))}
         {sections.slice(1).map(({ from }) => (
           <line key={from} x1={xAt(from)} y1={padding.top} x2={xAt(from)} y2={height - padding.bottom} class="score-chart-boundary" />
         ))}
-        {sections.map(({ from, label, detail, note }, i) => (
+        {sections.map(({ from, label, detail }, i) => (
           <text key={from} x={labelX[i]} y={18} class="score-chart-section">
             {label}
             <tspan x={labelX[i]} dy={15} class="score-chart-section-detail">
               {detail}
             </tspan>
-            {note && (
-              <tspan x={labelX[i]} dy={14} class="score-chart-section-note">
-                {note}
-              </tspan>
-            )}
           </text>
         ))}
         <text x={4} y={yAt(dataMax) + 4} class="score-chart-axis-label">

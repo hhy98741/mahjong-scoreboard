@@ -7,8 +7,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError } from '../api.ts';
 import { describeHand, HandHistory, signed } from '../components/HandHistory.tsx';
 import { ScoreChart } from '../components/ScoreChart.tsx';
-import type { ChartSection } from '../components/ScoreChart.tsx';
-import { elapsed, formatDuration, gameSpan, isNoticeable, time } from '../gameTime.ts';
+import type { ChartGap, ChartSection } from '../components/ScoreChart.tsx';
+import { elapsed, formatDuration, gameSpan, isNoticeable } from '../gameTime.ts';
 import { roundLabel } from '../i18n/terms.ts';
 import type { Lang } from '../i18n/terms.ts';
 import { lang } from '../store.ts';
@@ -39,9 +39,30 @@ function roundSections(game: GameStatePayload, curve: GameCurve, lang: Lang): Ch
       to: last,
       label: roundLabel(hands[start]!.round_wind, lang),
       detail: formatDuration(elapsed(startedAt, endedAt) - paused),
-      note: isNoticeable(paused) ? `+ ${formatDuration(paused)} break` : undefined,
     };
   });
+}
+
+// The finished breaks, each in the gap between the hands it came between;
+// breaks in the same gap are added together.
+function breakGaps(game: GameStatePayload): ChartGap[] {
+  const byGap = new Map<number, { names: string[]; ms: number }>();
+  for (const p of game.pauses) {
+    if (p.resumed_at === null) continue;
+    const after = game.hands.filter((h) => h.created_at <= p.paused_at).length - 1;
+    const gap = byGap.get(after) ?? { names: [], ms: 0 };
+    if (p.note !== null && !gap.names.includes(p.note)) gap.names.push(p.note);
+    gap.ms += elapsed(p.paused_at, p.resumed_at);
+    byGap.set(after, gap);
+  }
+  return [...byGap]
+    .filter(([, { ms }]) => isNoticeable(ms))
+    .sort(([a], [b]) => a - b)
+    .map(([after, { names, ms }]) => ({
+      after,
+      name: names.join(', '),
+      detail: names.length > 0 ? formatDuration(ms) : `${formatDuration(ms)} break`,
+    }));
 }
 
 // The graph's pop-up: what happened on one hand, and where it left everyone.
@@ -101,8 +122,6 @@ export function GameDetail({ id }: GameDetailProps) {
     };
   }, [id]);
 
-  const breaks = (game?.pauses ?? []).filter((p) => p.resumed_at !== null && isNoticeable(elapsed(p.paused_at, p.resumed_at)));
-
   return (
     <div class="history-page">
       <header class="top-toolbar">
@@ -130,6 +149,7 @@ export function GameDetail({ id }: GameDetailProps) {
                     points: curve.points.map((pt) => game.game.starting_points + (pt.totals[String(p.id)] ?? 0)),
                   }))}
                   sections={roundSections(game, curve, lang.value)}
+                  gaps={breakGaps(game)}
                   baseline={game.game.starting_points}
                   renderDetail={(i) => {
                     const point = curve.points[i];
@@ -143,15 +163,6 @@ export function GameDetail({ id }: GameDetailProps) {
                     </span>
                   ))}
                 </div>
-
-                {breaks.length > 0 && (
-                  <p class="chart-breaks">
-                    <strong>Breaks:</strong>{' '}
-                    {breaks
-                      .map((p) => `${p.note ? `${p.note}, ` : ''}${formatDuration(elapsed(p.paused_at, p.resumed_at!))} at ${time(new Date(p.paused_at))}`)
-                      .join(' · ')}
-                  </p>
-                )}
 
                 <div class="table-scroll">
                   <table class="curve-table">

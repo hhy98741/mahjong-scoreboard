@@ -422,16 +422,21 @@
   font-weight: 400;
 }
 
-.score-chart-section-note {
+.score-chart-gap rect {
   fill: var(--gold);
-  font-size: 11px;
-  font-weight: 400;
+  opacity: 0.14;
 }
 
-.chart-breaks {
-  margin: 0.6rem 0;
-  font-size: 0.9rem;
-  color: var(--text-dim);
+.score-chart-gap line {
+  stroke: var(--gold);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.score-chart-gap text {
+  fill: var(--gold);
+  font-size: 11px;
+  text-anchor: middle;
 }
 
 .score-chart-axis-label {

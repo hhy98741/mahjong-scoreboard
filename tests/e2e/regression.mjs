@@ -576,6 +576,27 @@ async function checkHistoryReports(page, players, gameIds) {
   await page.waitForSelector('.history-page');
   await setAllTimeAllPlayersFilter(page);
 
+  // A break is a labelled band on the graph. Game 2's lasted seconds, too short
+  // to draw, so stretch it to 30 minutes on the way to the page.
+  const longBreak = async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    for (const p of json.data.pauses) p.resumed_at = new Date(Date.parse(p.paused_at) + 30 * 60000).toISOString();
+    await route.fulfill({ response: res, json });
+  };
+  await page.click(`a.game-card-action[href="#/history/game/${gameIds.n3}"]`);
+  await page.waitForSelector('.score-chart');
+  check('game detail: seconds-long break not drawn', (await page.locator('.score-chart-gap').count()) === 0, '');
+  await page.route(`**/api/games/${gameIds.n3}`, longBreak);
+  await page.reload();
+  await page.waitForSelector('.score-chart-gap');
+  const gaps = await page.locator('.score-chart-gap text').allTextContents();
+  check('game detail: break labelled on the graph', JSON.stringify(gaps) === '["Dinner · 30 min"]', JSON.stringify(gaps));
+  await page.unroute(`**/api/games/${gameIds.n3}`, longBreak);
+  await page.click('a:has-text("History")');
+  await page.waitForSelector('.history-page');
+  await setAllTimeAllPlayersFilter(page);
+
   // Leaderboard tab, filtered to 'all' + abandoned included, checked against
   // the stats API for the same filter.
   await page.locator('.setup-tabs button', { hasText: 'Leaderboard' }).click();
