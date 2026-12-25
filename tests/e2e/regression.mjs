@@ -798,6 +798,16 @@ async function main() {
     gameIds.n3 = g2;
     await assertGameState(page, g2, 'game2 initial');
 
+    // The shortcut strip names this game's players, and stays hidden once hidden.
+    const strip = await page.locator('.shortcut-strip').innerText();
+    check('game2: strip lists Q/W/E, not the empty chair', /Q\s+E2E Ann/.test(strip) && /E\s+E2E Cat/.test(strip) && !/\bR\b/.test(strip), strip);
+    await page.click('.shortcuts-toggle');
+    await page.reload();
+    await page.waitForSelector('.shortcuts-toggle');
+    check('game2: strip stays hidden after a reload', (await page.locator('.shortcut-strip').count()) === 0, '');
+    await page.click('.shortcuts-toggle');
+    check('game2: strip comes back', (await page.locator('.shortcut-strip').count()) === 1, '');
+
     // A friendly penalty: on the record, but nobody pays.
     await recordPenalty(page, g2, { offenderName: names.ben, points: 0 });
     api = await assertGameState(page, g2, 'game2 after 0-point penalty');

@@ -44,6 +44,10 @@ effect(() => {
   document.documentElement.setAttribute('data-theme', theme.value);
 });
 
+// Whether the board lists its keyboard shortcuts along the bottom.
+export const showShortcuts = signal(readStorage('mahjong.shortcuts') !== 'hidden');
+effect(() => writeStorage('mahjong.shortcuts', showShortcuts.value ? 'shown' : 'hidden'));
+
 // A 401 from any request clears the session; the router redirects to
 // #/login when it sees session.value === null (see main.tsx).
 setUnauthorizedHandler(() => {

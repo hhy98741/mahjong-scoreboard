@@ -859,6 +859,56 @@
   }
 }
 
+/* ---------------------------------------------------------------- shortcut strip */
+
+.shortcut-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed var(--border);
+  font-size: 0.85rem;
+}
+
+.shortcut-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+}
+
+.shortcut-title {
+  font-weight: 700;
+}
+
+.shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.shortcut .kbd-key {
+  min-width: 1.6rem;
+  padding: 0.15em 0.4em;
+  font-size: 0.8rem;
+}
+
+.shortcut-does {
+  max-width: 14rem;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* No keyboard, no shortcuts. */
+@media (max-width: 700px) {
+  .shortcut-strip,
+  .shortcuts-toggle {
+    display: none;
+  }
+}
+
 /* ---------------------------------------------------------------- keyboard help */
 
 .kbd-row {

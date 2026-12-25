@@ -13,13 +13,15 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError } from '../api.ts';
 import { t } from '../i18n/terms.ts';
 import type { Lang } from '../i18n/terms.ts';
-import { currentGame } from '../store.ts';
+import { DISCARD_KEYS, LIABLE_KEYS, WINNER_KEYS } from '../shortcuts.ts';
+import { currentGame, showShortcuts } from '../store.ts';
 import type { GameStatePayload, Hand, HandRequest } from '../types.ts';
 import { LastHandModal } from './LastHandModal.tsx';
 import { FaanPicker } from './FaanPicker.tsx';
 import { KeyboardHelp } from './KeyboardHelp.tsx';
 import { PenaltyModal } from './PenaltyModal.tsx';
 import { PlayerPicker } from './PlayerPicker.tsx';
+import { ShortcutStrip } from './ShortcutStrip.tsx';
 
 interface EntryBarProps {
   payload: GameStatePayload;
@@ -32,9 +34,6 @@ interface EntryBarProps {
 
 type WinType = 'discard' | 'self_pick';
 
-const WINNER_KEYS: Record<string, number> = { q: 0, w: 1, e: 2, r: 3 };
-const DISCARD_KEYS: Record<string, number> = { a: 0, s: 1, d: 2, f: 3 };
-const LIABLE_KEYS: Record<string, number> = { z: 0, x: 1, c: 2, v: 3 };
 const DIGIT_COMBO_WINDOW_MS = 600;
 
 function isTextInputFocused(): boolean {
@@ -447,10 +446,15 @@ export function EntryBar({ payload, lang, awaitingReveal, onReveal, onEditHand, 
         <button type="button" onClick={() => setHelpOpen(true)} title="Keyboard shortcuts">
           ?
         </button>
+        <button type="button" class="shortcuts-toggle" onClick={() => (showShortcuts.value = !showShortcuts.value)}>
+          {showShortcuts.value ? 'Hide shortcuts' : 'Show shortcuts'}
+        </button>
         <button type="button" class="pause-btn" disabled={submitting} onClick={() => void pauseGame()}>
           Pause game
         </button>
       </div>
+
+      {showShortcuts.value && <ShortcutStrip seats={seats} lang={lang} />}
 
       {penaltyOpen && (
         <PenaltyModal
