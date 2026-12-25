@@ -2,6 +2,7 @@
 // (D36). Same rules as EntryBar: 包 on a discard win is always the discarder
 // (V11), on a self-pick the liable player must be named. The server replays the
 // whole game afterwards, so a changed winner also corrects every later deal.
+// The newest hand can also be deleted, for one that was never played (D40).
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, ApiError } from '../api.ts';
@@ -9,6 +10,7 @@ import { t } from '../i18n/terms.ts';
 import type { Lang } from '../i18n/terms.ts';
 import { currentGame } from '../store.ts';
 import type { GameStatePayload, Hand, HandRequest, Outcome, WinType } from '../types.ts';
+import { Confirm } from './Confirm.tsx';
 import { FaanPicker } from './FaanPicker.tsx';
 import { PlayerPicker } from './PlayerPicker.tsx';
 
@@ -22,7 +24,7 @@ interface EditHandModalProps {
 const OUTCOMES: Outcome[] = ['win', 'draw', 'penalty'];
 
 export function EditHandModal({ hand, payload, lang, onClose }: EditHandModalProps) {
-  const { game, ruleset, seats, hands } = payload;
+  const { game, ruleset, seats, hands, state } = payload;
 
   const [outcome, setOutcome] = useState<Outcome>(hand.outcome);
   const [winnerId, setWinnerId] = useState(hand.winner_player_id);
@@ -35,17 +37,20 @@ export function EditHandModal({ hand, payload, lang, onClose }: EditHandModalPro
   const [pointsEach, setPointsEach] = useState(String(hand.penalty_per_player ?? ruleset.penalty_default));
   const [note, setNote] = useState(hand.note ?? '');
   const [saving, setSaving] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => card.current?.focus(), []);
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent): void {
-      if (e.key === 'Escape') onClose();
+      if (e.key !== 'Escape') return;
+      if (confirmingDelete) setConfirmingDelete(false);
+      else onClose();
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [onClose, confirmingDelete]);
 
   // With two players the only possible discarder is the other one.
   const soleOpponent = (winner: number | null): number | null =>
@@ -96,126 +101,148 @@ export function EditHandModal({ hand, payload, lang, onClose }: EditHandModalPro
   const shiftsLaterDeals = body !== null && dealPassed !== dealWillPass;
   const hasLaterHands = (hands[0]?.hand_number ?? 0) > hand.hand_number;
 
-  async function save(): Promise<void> {
-    if (body === null || saving) return;
+  async function submit(request: () => Promise<GameStatePayload>): Promise<void> {
+    if (saving) return;
     setSaving(true);
     setError(null);
     try {
-      currentGame.value = await api.editHand(game.id, hand.id, body);
+      currentGame.value = await request();
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to save the change.');
+      setError(err instanceof ApiError ? err.message : 'Failed to change the hand.');
       setSaving(false);
     }
   }
 
   return (
-    <div class="modal-backdrop" onClick={onClose}>
-      <div
-        class="modal-card edit-hand-card"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Edit hand ${hand.hand_number}`}
-        tabIndex={-1}
-        ref={card}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2>Edit hand #{hand.hand_number}</h2>
+    <>
+      <div class="modal-backdrop" onClick={onClose}>
+        <div
+          class="modal-card edit-hand-card"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Edit hand ${hand.hand_number}`}
+          tabIndex={-1}
+          ref={card}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <h2>Edit hand #{hand.hand_number}</h2>
 
-        <div class="field">
-          <label>Result</label>
-          <div class="edit-hand-options">
-            {OUTCOMES.map((o) => (
-              <label class="radio-label" key={o}>
-                <input type="radio" name="edit-outcome" checked={outcome === o} onChange={() => setOutcome(o)} />
-                {t(o, lang)}
-              </label>
-            ))}
+          <div class="field">
+            <label>Result</label>
+            <div class="edit-hand-options">
+              {OUTCOMES.map((o) => (
+                <label class="radio-label" key={o}>
+                  <input type="radio" name="edit-outcome" checked={outcome === o} onChange={() => setOutcome(o)} />
+                  {t(o, lang)}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {outcome === 'win' && (
+            <>
+              <div class="field">
+                <label>Winner</label>
+                <PlayerPicker seats={seats} value={winnerId} onSelect={selectWinner} label="Winner" />
+              </div>
+              <div class="field">
+                <label>{t('faan', lang)}</label>
+                <FaanPicker minFaan={game.min_faan} maxFaan={game.max_faan} value={faan} onSelect={setFaan} lang={lang} />
+              </div>
+              <div class="field">
+                <label>Won by</label>
+                <div class="edit-hand-options">
+                  <label class="radio-label">
+                    <input type="radio" name="edit-win-type" checked={winType === 'self_pick'} onChange={() => selectWinType('self_pick')} />
+                    {t('selfPick', lang)}
+                  </label>
+                  <label class="radio-label">
+                    <input type="radio" name="edit-win-type" checked={winType === 'discard'} onChange={() => selectWinType('discard')} />
+                    {t('discard', lang)}
+                  </label>
+                  <label class="checkbox-label">
+                    <input type="checkbox" checked={baoOn} onChange={() => setBaoOn(!baoOn)} />
+                    {t('bao', lang)}
+                  </label>
+                </div>
+              </div>
+              {winType === 'discard' && (
+                <div class="field">
+                  <label>Discarded by</label>
+                  <PlayerPicker seats={seats} exclude={winnerId} value={discarderId} onSelect={setDiscarderId} label="Discarder" />
+                </div>
+              )}
+              {winType === 'self_pick' && baoOn && (
+                <div class="field">
+                  <label>Who pays all</label>
+                  <PlayerPicker seats={seats} exclude={winnerId} value={liableId} onSelect={setLiableId} label="Liable player" />
+                </div>
+              )}
+            </>
+          )}
+
+          {outcome === 'penalty' && (
+            <>
+              <div class="field">
+                <label>Offender</label>
+                <PlayerPicker seats={seats} value={offenderId} onSelect={setOffenderId} label="Offender" />
+              </div>
+              <div class="field">
+                <label for="edit-penalty-points">Points each</label>
+                <input
+                  id="edit-penalty-points"
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={pointsEach}
+                  onInput={(e) => setPointsEach((e.target as HTMLInputElement).value)}
+                />
+              </div>
+              <div class="field">
+                <label for="edit-penalty-note">Note (optional)</label>
+                <input id="edit-penalty-note" value={note} onInput={(e) => setNote((e.target as HTMLInputElement).value)} />
+              </div>
+            </>
+          )}
+
+          {shiftsLaterDeals && (
+            <p class="edit-hand-notice">
+              {state.is_complete
+                ? 'With this change the fourth round is not over yet, so the game will carry on.'
+                : `This changes whether the deal passed, so the dealer and round ${hasLaterHands ? 'of every later hand ' : ''}will be worked out again.`}
+            </p>
+          )}
+          {error && <div class="entry-error">{error}</div>}
+
+          <div class="modal-actions">
+            {!hasLaterHands && (
+              <button type="button" class="edit-hand-delete" disabled={saving} onClick={() => setConfirmingDelete(true)}>
+                Delete hand
+              </button>
+            )}
+            <button type="button" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="button" class="primary-btn" disabled={body === null || saving} onClick={() => body && void submit(() => api.editHand(game.id, hand.id, body))}>
+              Save changes
+            </button>
           </div>
         </div>
-
-        {outcome === 'win' && (
-          <>
-            <div class="field">
-              <label>Winner</label>
-              <PlayerPicker seats={seats} value={winnerId} onSelect={selectWinner} label="Winner" />
-            </div>
-            <div class="field">
-              <label>{t('faan', lang)}</label>
-              <FaanPicker minFaan={game.min_faan} maxFaan={game.max_faan} value={faan} onSelect={setFaan} lang={lang} />
-            </div>
-            <div class="field">
-              <label>Won by</label>
-              <div class="edit-hand-options">
-                <label class="radio-label">
-                  <input type="radio" name="edit-win-type" checked={winType === 'self_pick'} onChange={() => selectWinType('self_pick')} />
-                  {t('selfPick', lang)}
-                </label>
-                <label class="radio-label">
-                  <input type="radio" name="edit-win-type" checked={winType === 'discard'} onChange={() => selectWinType('discard')} />
-                  {t('discard', lang)}
-                </label>
-                <label class="checkbox-label">
-                  <input type="checkbox" checked={baoOn} onChange={() => setBaoOn(!baoOn)} />
-                  {t('bao', lang)}
-                </label>
-              </div>
-            </div>
-            {winType === 'discard' && (
-              <div class="field">
-                <label>Discarded by</label>
-                <PlayerPicker seats={seats} exclude={winnerId} value={discarderId} onSelect={setDiscarderId} label="Discarder" />
-              </div>
-            )}
-            {winType === 'self_pick' && baoOn && (
-              <div class="field">
-                <label>Who pays all</label>
-                <PlayerPicker seats={seats} exclude={winnerId} value={liableId} onSelect={setLiableId} label="Liable player" />
-              </div>
-            )}
-          </>
-        )}
-
-        {outcome === 'penalty' && (
-          <>
-            <div class="field">
-              <label>Offender</label>
-              <PlayerPicker seats={seats} value={offenderId} onSelect={setOffenderId} label="Offender" />
-            </div>
-            <div class="field">
-              <label for="edit-penalty-points">Points each</label>
-              <input
-                id="edit-penalty-points"
-                type="number"
-                min={0}
-                step={1}
-                value={pointsEach}
-                onInput={(e) => setPointsEach((e.target as HTMLInputElement).value)}
-              />
-            </div>
-            <div class="field">
-              <label for="edit-penalty-note">Note (optional)</label>
-              <input id="edit-penalty-note" value={note} onInput={(e) => setNote((e.target as HTMLInputElement).value)} />
-            </div>
-          </>
-        )}
-
-        {shiftsLaterDeals && (
-          <p class="edit-hand-notice">
-            This changes whether the deal passed, so the dealer and round {hasLaterHands ? 'of every later hand ' : ''}will be worked out again.
-          </p>
-        )}
-        {error && <div class="entry-error">{error}</div>}
-
-        <div class="modal-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="button" class="primary-btn" disabled={body === null || saving} onClick={() => void save()}>
-            Save changes
-          </button>
-        </div>
       </div>
-    </div>
+      {confirmingDelete && (
+        <Confirm
+          message={`Delete hand #${hand.hand_number}? Do this only if it was never played.`}
+          warning="This can't be undone."
+          confirmLabel="Delete hand"
+          danger
+          onConfirm={() => {
+            setConfirmingDelete(false);
+            void submit(() => api.deleteLastHand(game.id));
+          }}
+          onCancel={() => setConfirmingDelete(false)}
+        />
+      )}
+    </>
   );
 }

@@ -243,9 +243,6 @@ final class GameService
                 $this->pdo->rollBack();
                 return null;
             }
-            if ($game['status'] !== 'in_progress') {
-                throw new ConflictException('Hands can only be edited while the game is in progress.');
-            }
             $this->requireNotPaused($gameId);
 
             $handRows = $this->hands->listForGame($gameId);
@@ -253,6 +250,12 @@ final class GameService
             if ($index === false) {
                 $this->pdo->rollBack();
                 return null;
+            }
+            // The hand that completed a game stays editable, because the table
+            // has yet to accept it (D32, D40).
+            $isCompletingHand = $game['status'] === 'completed' && $index === count($handRows) - 1;
+            if ($game['status'] !== 'in_progress' && !$isCompletingHand) {
+                throw new ConflictException('Hands can only be edited while the game is in progress.');
             }
 
             [$handRow, $deltas] = $this->resolveHand(
@@ -274,7 +277,7 @@ final class GameService
                 if ($state->isComplete) {
                     $lastPlayed = $h['hand_number'] - 1;
                     throw new DomainException(
-                        "With this change the fourth round would have finished at hand #{$lastPlayed}, but later hands are already recorded. Undo those first."
+                        "With this change the fourth round would have finished at hand #{$lastPlayed}, but later hands are already recorded. Delete those first."
                     );
                 }
                 if ($h['round_wind'] !== $state->roundWind || $h['dealer_wind_index'] !== $state->dealerWindIndex) {
@@ -282,8 +285,10 @@ final class GameService
                 }
                 $state = $state->applyHand($h['outcome'], $h['winner_player_id'], $h['scores']);
             }
-            if ($state->isComplete) {
+            if ($state->isComplete && !$isCompletingHand) {
                 $this->games->endGame($gameId, 'completed');
+            } elseif (!$state->isComplete && $isCompletingHand) {
+                $this->games->reopen($gameId);
             }
 
             $this->pdo->commit();
@@ -310,7 +315,7 @@ final class GameService
 
             if ($this->hands->maxHandNumber($gameId) === 0) {
                 $this->pdo->rollBack();
-                throw new ConflictException('This game has no hands to undo.');
+                throw new ConflictException('This game has no hands to delete.');
             }
             $this->requireNotPaused($gameId);
 

@@ -2,7 +2,7 @@
 // UI-driven regression smoke test — docs-initial-build/PLAN.md's ten phases are all built;
 // this exercises the real frontend (clicks + keyboard shortcuts, not the API
 // directly) end to end: Setup player creation, New game at N=4/3/2, hand
-// entry (draw, penalty, self-pick, discard, both 包 flavours, undo, a natural
+// entry (draw, penalty, self-pick, discard, both 包 flavours, editing, a natural
 // round-wrap and a natural game completion), then the Tier 1 history reports.
 //
 // Self-asserting: after every UI action this independently re-fetches
@@ -164,7 +164,7 @@ async function assertLastHandRow(page, api, label) {
   check(`${label}: newest hand row number`, numText === `#${hand.hand_number}`, `got "${numText}"`);
 
   // D36: every hand is editable while the game runs, none once it has ended.
-  const editButtons = await page.locator('.hand-edit-btn').count();
+  const editButtons = await page.locator('.hand-row .hand-edit-btn').count();
   const wantButtons = isOver(api) ? 0 : api.hands.length;
   check(`${label}: edit buttons`, editButtons === wantButtons, `${editButtons} vs ${wantButtons}`);
 
@@ -366,15 +366,14 @@ async function recordPenalty(page, gameId, { offenderName, note, points }) {
   must(resp.ok(), `record penalty failed: ${resp.status()}`);
 }
 
-async function undoHand(page, gameId) {
-  // A finished game has no undo button — only the keyboard shortcut.
-  if ((await page.locator('.undo-btn').count()) > 0) await page.click('.undo-btn');
-  else await page.keyboard.press('Control+z');
+async function deleteLastHand(page, gameId) {
+  await page.locator('.hand-row .hand-edit-btn').first().click();
+  await page.click('.edit-hand-delete');
   const [resp] = await Promise.all([
     page.waitForResponse((r) => r.url().includes(`/api/games/${gameId}/hands/last`) && r.request().method() === 'DELETE'),
-    page.click('.confirm-card button:has-text("Undo")'),
+    page.click('.confirm-card button:has-text("Delete hand")'),
   ]);
-  must(resp.ok(), `undo failed: ${resp.status()}`);
+  must(resp.ok(), `delete hand failed: ${resp.status()}`);
 }
 
 async function saveHandEdit(page, gameId) {
@@ -383,15 +382,6 @@ async function saveHandEdit(page, gameId) {
     page.click('.edit-hand-card button:has-text("Save changes")'),
   ]);
   must(resp.ok(), `edit hand failed: ${resp.status()} ${await resp.text()}`);
-}
-
-// D32: the dialog after the completing hand.
-async function undoFromLastHandDialog(page, gameId) {
-  const [resp] = await Promise.all([
-    page.waitForResponse((r) => r.url().includes(`/api/games/${gameId}/hands/last`) && r.request().method() === 'DELETE'),
-    page.click('.last-hand-card button:has-text("Undo last hand")'),
-  ]);
-  must(resp.ok(), `undo from last-hand dialog failed: ${resp.status()}`);
 }
 
 // D37: the podium opens once a game ends, places everyone by rank, and closes.
@@ -539,6 +529,9 @@ async function checkHistoryReports(page, players, gameIds) {
   await assertLastHandRow(page, detailApi, 'game detail n4');
   const rowCount = await page.locator('.hand-row').count();
   check('game detail: hand row count matches API', rowCount === detailApi.hands.length, `${rowCount} vs ${detailApi.hands.length}`);
+
+  const lengths = await page.locator('.hand-row .hand-length').allInnerTexts();
+  check('game detail: every hand shows its length', lengths.length === rowCount && lengths.every((l) => /min(ute)?$/.test(l)), JSON.stringify(lengths));
 
   // One label per round played, a dotted line at each change of round.
   await page.waitForSelector('.score-chart-section');
@@ -688,7 +681,7 @@ async function main() {
     const gameIds = {};
 
     // ---------------------------------------------------------- Game 1: N=4
-    console.log('\n=== Game 1: N=4, full seating, round wrap, undo ===');
+    console.log('\n=== Game 1: N=4, full seating, round wrap, edit, delete ===');
     await goHome(page);
     const g1 = await startGame(page, {
       playerCount: 4,
@@ -742,10 +735,17 @@ async function main() {
     api = await assertGameState(page, g1, 'game1 after round wrap');
     check('game1: round wrapped to South', api.state.round_wind === 1 && api.state.dealer_wind_index === 0, JSON.stringify(api.state));
 
-    // Undo the wrap, confirm it reverts, then redo it.
-    await undoHand(page, g1);
-    api = await assertGameState(page, g1, 'game1 after undo');
-    check('game1: undo reverted round wrap', api.state.round_wind === 0 && api.state.dealer_wind_index === 3, JSON.stringify(api.state));
+    // Delete the wrapping hand, confirm it reverts, then record it again. Only
+    // the newest hand offers Delete, and Ctrl+Z does nothing.
+    await settledPress(page, 'Control+z');
+    check('game1: no undo left', (await page.locator('.undo-btn, .confirm-card').count()) === 0, '');
+    await page.click('button[aria-label="Edit hand 1"]');
+    check('game1: older hands cannot be deleted', (await page.locator('.edit-hand-delete').count()) === 0, '');
+    await page.waitForTimeout(120); // the dialog's own Esc listener attaches after paint
+    await settledPress(page, 'Escape');
+    await deleteLastHand(page, g1);
+    api = await assertGameState(page, g1, 'game1 after delete');
+    check('game1: delete reverted round wrap', api.state.round_wind === 0 && api.state.dealer_wind_index === 3, JSON.stringify(api.state));
 
     await recordWinKeyboard(page, g1, { winnerChair: 0, winType: 'discard', discarderChair: 1, bao: false, faan: 12 });
     api = await assertGameState(page, g1, 'game1 after redo');
@@ -889,9 +889,28 @@ async function main() {
     await settledPress(page, 'Escape');
     check('game3: last-hand dialog still open', (await page.locator('.last-hand-card').count()) === 1, '');
 
-    await undoFromLastHandDialog(page, g3);
-    await assertGameState(page, g3, 'game3 after undo from last-hand dialog');
-    check('game3: last-hand dialog closed by undo', (await page.locator('.last-hand-card').count()) === 0, '');
+    // Correct it from the dialog: a new faan keeps the game over...
+    await page.click('.last-hand-card .hand-edit-btn');
+    await page.locator('.edit-hand-card .faan-btn', { hasText: '3' }).click();
+    await saveHandEdit(page, g3);
+    api = await assertGameState(page, g3, 'game3 after editing the last hand', { awaitingReveal: true });
+    check('game3: last hand corrected', api.hands[0].faan === 3 && (await page.locator('.last-hand-card').innerText()).includes('3 Faan'), JSON.stringify(api.hands[0]));
+
+    // ...a draw means it is not over after all...
+    await page.click('.last-hand-card .hand-edit-btn');
+    await page.locator('.edit-hand-card .radio-label', { hasText: 'Draw' }).click();
+    await saveHandEdit(page, g3);
+    api = await assertGameState(page, g3, 'game3 last hand changed to a draw');
+    check('game3: play carries on', api.game.status === 'in_progress' && (await page.locator('.last-hand-card').count()) === 0, api.game.status);
+
+    // ...and deleting that draw leaves the final deal still to play (S9).
+    await deleteLastHand(page, g3);
+    api = await assertGameState(page, g3, 'game3 after deleting the last hand');
+    check(
+      'game3: back to the last deal',
+      api.hands.length === 7 && api.state.round_wind === 3 && api.state.dealer_wind_index === 1,
+      JSON.stringify(api.state)
+    );
     await recordWinKeyboard(page, g3, { winnerChair: 0, winType: 'self_pick', bao: false, faan: 2 });
     await assertGameState(page, g3, 'game3 completing hand again', { awaitingReveal: true });
 
@@ -908,20 +927,9 @@ async function main() {
     await page.waitForSelector('.standings-row');
     check('podium: not shown when opening a finished game', (await page.locator('.podium-card').count()) === 0, '');
 
-    // Undo the completing hand (S9): reopens to North round, dealer at chair1.
-    await undoHand(page, g3);
-    api = await assertGameState(page, g3, 'game3 after undo of completing hand');
-    check(
-      'game3: undo reopened the game',
-      api.game.status === 'in_progress' && api.state.is_complete === false && api.state.round_wind === 3 && api.state.dealer_wind_index === 1,
-      JSON.stringify({ status: api.game.status, state: api.state })
-    );
-
-    await recordWinKeyboard(page, g3, { winnerChair: 0, winType: 'self_pick', bao: false, faan: 2 });
-    api = await assertGameState(page, g3, 'game3 after redo of completing hand', { awaitingReveal: true });
-    await page.click('.last-hand-card button:has-text("End game")');
-    await checkPodium(page, g3);
-    check('game3: re-completed', api.state.is_complete === true && api.game.status === 'completed', JSON.stringify(api.state));
+    api = await getGameState(page, g3);
+    await settledPress(page, 'Control+z');
+    check('game3: a finished game cannot be undone', api.game.status === 'completed' && (await page.locator('.confirm-card').count()) === 0, api.game.status);
 
     // ---------------------------------------------- Delete an accidental game
     console.log('\n=== Delete a game in progress from History ===');

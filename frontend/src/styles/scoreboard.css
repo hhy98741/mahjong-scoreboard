@@ -560,7 +560,7 @@
 }
 
 .pause-btn {
-  margin-left: auto; /* pushes itself and Undo to the right */
+  margin-left: auto;
 }
 
 .game-complete-banner {
@@ -621,6 +621,10 @@
 }
 
 .last-hand-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   margin: 1rem 0;
   font-size: 1.4rem;
   font-weight: 600;
@@ -639,6 +643,10 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 1.5rem;
+}
+
+.edit-hand-delete {
+  margin-right: auto; /* well away from Save */
 }
 
 .edit-hand-notice {

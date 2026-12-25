@@ -8,7 +8,7 @@ use PDO;
 
 /**
  * Pure data access for the ordered `hands` + `hand_scores` log. Hands are only
- * ever added at the end or undone from the end; a hand already in the log may
+ * ever added at the end or deleted from the end; a hand already in the log may
  * be corrected while its game is running, but only through
  * GameService::editHand(), which replays the game afterwards (D36).
  */

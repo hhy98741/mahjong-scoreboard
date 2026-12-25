@@ -77,7 +77,7 @@ async function unwrap<T>(res: Response): Promise<T> {
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, credentials: 'same-origin' };
   // The API requires application/json on every state-changing request, even
-  // a bodyless DELETE like undo — it's part of the CSRF defense in
+  // a bodyless DELETE like deleteLastHand — it's part of the CSRF defense in
   // app/Http/Middleware/Auth.php::checkContentType, not tied to there being
   // a JSON body to parse.
   if (body !== undefined || STATE_CHANGING.has(method)) {
@@ -171,7 +171,7 @@ export const api = {
     request('POST', `/api/games/${gameId}/hands`, hand),
   editHand: (gameId: number, handId: number, body: HandRequest): Promise<GameStatePayload> =>
     request('PUT', `/api/games/${gameId}/hands/${handId}`, body),
-  undoLastHand: (gameId: number): Promise<GameStatePayload> => request('DELETE', `/api/games/${gameId}/hands/last`),
+  deleteLastHand: (gameId: number): Promise<GameStatePayload> => request('DELETE', `/api/games/${gameId}/hands/last`),
   pauseGame: (gameId: number): Promise<GameStatePayload> => request('POST', `/api/games/${gameId}/pause`),
   cancelPause: (gameId: number): Promise<GameStatePayload> => request('DELETE', `/api/games/${gameId}/pause`),
   resumeGame: (gameId: number, note: string): Promise<GameStatePayload> =>

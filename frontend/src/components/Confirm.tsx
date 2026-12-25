@@ -1,4 +1,4 @@
-// Generic confirmation dialog. Used by undo ("always names what it will
+// Generic confirmation dialog. Used by deleting a hand ("always names what it will
 // remove and confirms first" — docs-initial-build/04-frontend.md § Entry area) and by
 // End game.
 

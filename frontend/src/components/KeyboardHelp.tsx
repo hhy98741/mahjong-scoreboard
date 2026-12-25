@@ -67,9 +67,6 @@ export function KeyboardHelp({ onClose }: KeyboardHelpProps) {
             <Key label="Esc" /> Clear the form, or close an open modal
           </li>
           <li>
-            <Key label="Ctrl/⌘" />+<Key label="Z" /> Undo last hand (confirms first)
-          </li>
-          <li>
             <Key label="?" /> Toggle this overlay
           </li>
         </ul>

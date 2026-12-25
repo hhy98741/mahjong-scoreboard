@@ -83,7 +83,8 @@ export function Scoreboard({ id }: ScoreboardProps) {
   const showPoints = isOver || peeking;
   // Hands can be corrected only while the game runs (D36); the server agrees.
   const canEdit = payload.game.status === 'in_progress';
-  const editingHand = canEdit ? (payload.hands.find((h) => h.id === editingId) ?? null) : null;
+  // The hand that completed a game stays correctable until it is accepted (D40).
+  const editingHand = canEdit || awaitingReveal ? (payload.hands.find((h) => h.id === editingId) ?? null) : null;
 
   const openPause = payload.pauses.find((p) => p.resumed_at === null) ?? null;
 
@@ -155,6 +156,7 @@ export function Scoreboard({ id }: ScoreboardProps) {
             setRevealed(true);
             setCelebrating(true);
           }}
+          onEditHand={(hand) => setEditingId(hand.id)}
           dialogOpen={editingHand !== null || celebrating || openPause !== null}
         />
       </div>

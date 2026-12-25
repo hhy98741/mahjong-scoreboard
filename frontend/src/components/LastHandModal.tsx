@@ -1,5 +1,5 @@
 // Shown when the hand that finishes the fourth round is recorded. The points
-// stay hidden until the table accepts that hand, so a mis-entry can be undone
+// stay hidden until the table accepts that hand, so a mis-entry can be corrected
 // without revealing the result (D32). No backdrop or Esc dismissal, and neither
 // button takes focus: the Enter that recorded the hand must not also accept it.
 
@@ -12,13 +12,11 @@ interface LastHandModalProps {
   hand: Hand;
   seats: Seat[];
   lang: Lang;
-  busy: boolean;
-  error: string | null;
-  onUndo: () => void;
+  onEdit: () => void;
   onAccept: () => void;
 }
 
-export function LastHandModal({ hand, seats, lang, busy, error, onUndo, onAccept }: LastHandModalProps) {
+export function LastHandModal({ hand, seats, lang, onEdit, onAccept }: LastHandModalProps) {
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => card.current?.focus(), []);
 
@@ -28,17 +26,18 @@ export function LastHandModal({ hand, seats, lang, busy, error, onUndo, onAccept
     <div class="modal-backdrop">
       <div class="modal-card last-hand-card" role="dialog" aria-modal="true" aria-label="Last hand played" tabIndex={-1} ref={card}>
         <h2>Last hand played</h2>
-        <p class="last-hand-summary">
-          <span class="hand-number">#{hand.hand_number}</span>
-          {describeHand(hand, nameOf, lang)}
-        </p>
-        <p class="confirm-message">All four rounds are done. If this hand is right, end the game to see the final standings.</p>
-        {error && <div class="entry-error">{error}</div>}
-        <div class="modal-actions">
-          <button type="button" disabled={busy} onClick={onUndo}>
-            Undo last hand
+        <div class="last-hand-summary">
+          <div>
+            <span class="hand-number">#{hand.hand_number}</span>
+            {describeHand(hand, nameOf, lang)}
+          </div>
+          <button type="button" class="hand-edit-btn" onClick={onEdit}>
+            Edit
           </button>
-          <button type="button" class="primary-btn" disabled={busy} onClick={onAccept}>
+        </div>
+        <p class="confirm-message">All four rounds are done. If this hand is right, end the game to see the final standings.</p>
+        <div class="modal-actions">
+          <button type="button" class="primary-btn" onClick={onAccept}>
             End game
           </button>
         </div>

@@ -287,7 +287,19 @@ final class GamesIntegrationTest extends TestCase
             $this->assertNotNull($done['game']['ended_at']);
             $this->assertVerifyReportsNoDrift();
 
-            // ...and a finished game can no longer be edited.
+            // ...where it can still be corrected: a new faan leaves the game
+            // over, a draw reopens it, and putting it back completes it again.
+            $lastId = $result['hands'][0]['id'];
+            $still = self::$service->editHand($gameId, $lastId, $win($other, 4));
+            $this->assertSame('completed', $still['game']['status']);
+            $this->assertSame($done['game']['ended_at'], $still['game']['ended_at']);
+            $reopened = self::$service->editHand($gameId, $lastId, ['outcome' => 'draw']);
+            $this->assertSame('in_progress', $reopened['game']['status']);
+            $this->assertNull($reopened['game']['ended_at']);
+            $this->assertVerifyReportsNoDrift();
+            $this->assertSame('completed', self::$service->editHand($gameId, $lastId, $win($other))['game']['status']);
+
+            // No other hand of a finished game can be edited.
             $this->expectException(ConflictException::class);
             self::$service->editHand($gameId, $first['id'], ['outcome' => 'draw']);
         } finally {

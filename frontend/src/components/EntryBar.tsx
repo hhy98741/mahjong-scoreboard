@@ -1,6 +1,6 @@
 // Entry area (bottom) — docs-initial-build/04-frontend.md § Entry area, § Keyboard
 // shortcuts. Owns the whole data-entry region: winner/faan/win-type/包
-// controls, draw, penalty modal, undo with confirmation, the keyboard
+// controls, draw, penalty modal, pausing, the keyboard
 // scheme with its ? overlay, and (per "When state.is_complete...") the
 // game-complete replacement of this same region.
 //
@@ -14,8 +14,7 @@ import { api, ApiError } from '../api.ts';
 import { t } from '../i18n/terms.ts';
 import type { Lang } from '../i18n/terms.ts';
 import { currentGame } from '../store.ts';
-import type { GameStatePayload, HandRequest } from '../types.ts';
-import { Confirm } from './Confirm.tsx';
+import type { GameStatePayload, Hand, HandRequest } from '../types.ts';
 import { LastHandModal } from './LastHandModal.tsx';
 import { FaanPicker } from './FaanPicker.tsx';
 import { KeyboardHelp } from './KeyboardHelp.tsx';
@@ -27,6 +26,7 @@ interface EntryBarProps {
   lang: Lang;
   awaitingReveal: boolean; // the last hand is in, but not yet accepted (D32)
   onReveal: () => void;
+  onEditHand: (hand: Hand) => void;
   dialogOpen: boolean; // a dialog of the board's own is open and has the keyboard
 }
 
@@ -44,7 +44,7 @@ function isTextInputFocused(): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
 }
 
-export function EntryBar({ payload, lang, awaitingReveal, onReveal, dialogOpen }: EntryBarProps) {
+export function EntryBar({ payload, lang, awaitingReveal, onReveal, onEditHand, dialogOpen }: EntryBarProps) {
   const { game, ruleset, seats, state, hands } = payload;
   // Naturally finishing all four rounds sets state.is_complete; End game (menu
   // bar) sets game.status to 'abandoned' without necessarily finishing the
@@ -62,7 +62,6 @@ export function EntryBar({ payload, lang, awaitingReveal, onReveal, dialogOpen }
 
   const [penaltyOpen, setPenaltyOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [undoConfirmOpen, setUndoConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -227,31 +226,17 @@ export function EntryBar({ payload, lang, awaitingReveal, onReveal, dialogOpen }
     }
   }
 
-  async function confirmUndo(): Promise<void> {
-    setUndoConfirmOpen(false);
-    setSubmitting(true);
-    setFormError(null);
-    try {
-      currentGame.value = await api.undoLastHand(game.id);
-      resetForm();
-    } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : 'Failed to undo.');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent): void {
-      // The last-hand dialog is answered by its own two buttons only.
+      // The last-hand dialog is answered by its own buttons only.
       if (awaitingReveal) return;
       if (dialogOpen) return;
       if (isTextInputFocused()) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return; // the browser's own shortcuts
 
       const key = e.key;
       const lower = key.length === 1 ? key.toLowerCase() : key;
-      const isUndoChord = (e.ctrlKey || e.metaKey) && lower === 'z';
 
       // Modals capture Esc (and '?' for the help overlay) and swallow
       // everything else — no shortcut means two different things at once.
@@ -269,28 +254,14 @@ export function EntryBar({ payload, lang, awaitingReveal, onReveal, dialogOpen }
         }
         return;
       }
-      if (undoConfirmOpen) {
-        if (key === 'Escape') {
-          e.preventDefault();
-          setUndoConfirmOpen(false);
-        }
-        return;
-      }
 
       if (key === '?' && !isComplete) {
         e.preventDefault();
         setHelpOpen(true);
         return;
       }
-      if (isUndoChord) {
-        e.preventDefault();
-        if (hands.length > 0) setUndoConfirmOpen(true);
-        return;
-      }
-
       // Everything past this point records or edits the pending hand, which
-      // has no meaning once the game is over — only Undo (Ctrl/Cmd+Z, no
-      // visible button once complete) stays live.
+      // has no meaning once the game is over.
       if (isComplete) return;
 
       if (key === 'Escape') {
@@ -384,7 +355,6 @@ export function EntryBar({ payload, lang, awaitingReveal, onReveal, dialogOpen }
     pendingDigit,
     penaltyOpen,
     helpOpen,
-    undoConfirmOpen,
     submitting,
   ]);
 
@@ -398,9 +368,7 @@ export function EntryBar({ payload, lang, awaitingReveal, onReveal, dialogOpen }
           hand={lastHand}
           seats={seats}
           lang={lang}
-          busy={submitting}
-          error={formError}
-          onUndo={() => void confirmUndo()}
+          onEdit={() => onEditHand(lastHand)}
           onAccept={onReveal}
         />
       </div>
@@ -414,16 +382,6 @@ export function EntryBar({ payload, lang, awaitingReveal, onReveal, dialogOpen }
         <div class="complete-message">
           {game.status === 'completed' ? 'Game complete' : 'Game ended'} — final standings above.
         </div>
-
-        {undoConfirmOpen && lastHand && (
-          <Confirm
-            message={`Undo hand #${lastHand.hand_number}? This reopens the game.`}
-            confirmLabel="Undo"
-            danger
-            onConfirm={confirmUndo}
-            onCancel={() => setUndoConfirmOpen(false)}
-          />
-        )}
       </div>
     );
   }
@@ -492,9 +450,6 @@ export function EntryBar({ payload, lang, awaitingReveal, onReveal, dialogOpen }
         <button type="button" class="pause-btn" disabled={submitting} onClick={() => void pauseGame()}>
           Pause game
         </button>
-        <button type="button" class="undo-btn" disabled={!lastHand || submitting} onClick={() => setUndoConfirmOpen(true)}>
-          ↶ Undo hand {lastHand?.hand_number ?? ''}
-        </button>
       </div>
 
       {penaltyOpen && (
@@ -508,16 +463,6 @@ export function EntryBar({ payload, lang, awaitingReveal, onReveal, dialogOpen }
       )}
 
       {helpOpen && <KeyboardHelp onClose={() => setHelpOpen(false)} />}
-
-      {undoConfirmOpen && lastHand && (
-        <Confirm
-          message={`Undo hand #${lastHand.hand_number}? This cannot be redone.`}
-          confirmLabel="Undo"
-          danger
-          onConfirm={confirmUndo}
-          onCancel={() => setUndoConfirmOpen(false)}
-        />
-      )}
     </div>
   );
 }

@@ -199,13 +199,14 @@ async function recordPenalty(page, gameId, { offenderChair, note: penaltyNote })
   must(resp.ok(), `record penalty failed: ${resp.status()}`);
 }
 
-async function undoHand(page, gameId) {
-  await page.click('.undo-btn');
+async function deleteLastHand(page, gameId) {
+  await page.locator('.hand-row .hand-edit-btn').first().click();
+  await page.click('.edit-hand-delete');
   const [resp] = await Promise.all([
     page.waitForResponse((r) => r.url().includes(`/api/games/${gameId}/hands/last`) && r.request().method() === 'DELETE'),
-    page.click('.confirm-card button:has-text("Undo")'),
+    page.click('.confirm-card button:has-text("Delete hand")'),
   ]);
-  must(resp.ok(), `undo failed: ${resp.status()}`);
+  must(resp.ok(), `delete hand failed: ${resp.status()}`);
 }
 
 async function endGame(page, gameId) {
@@ -257,9 +258,9 @@ async function main() {
     // Long same-dealer streak (draw, two dealer wins, a penalty — dealer
     // stays through all four), then four consecutive non-dealer wins
     // (discard-bao, self-pick-bao, plain discard x2) that wrap the round
-    // East -> South, then an undo/redo of that wrapping hand, then a
+    // East -> South, then deleting and re-recording that wrapping hand, then a
     // manual "End game" (cancel) to close it out mid-round.
-    console.log('\n=== Game 1: N=4 — dealer streak, both bao flavours, round wrap, undo/redo, manual end ===');
+    console.log('\n=== Game 1: N=4 — dealer streak, both bao flavours, round wrap, delete, manual end ===');
     const g1seats = nextSeats(4);
     const g1 = await startGame(page, { playerCount: 4, minFaan: 1, maxFaan: 13, seats: g1seats });
     await note(page, `Game 1 started (N=4): ${g1seats.map((s) => s.name).join(', ')}`);
@@ -288,11 +289,11 @@ async function main() {
     await recordWinKeyboard(page, g1, { winnerChair: 0, winType: 'discard', discarderChair: 1, bao: false, faan: 12 });
     await note(page, 'Game 1: 4th consecutive non-dealer win — round wraps East -> South');
 
-    await undoHand(page, g1);
-    await note(page, 'Game 1: undo — the round wrap reverts');
+    await deleteLastHand(page, g1);
+    await note(page, 'Game 1: delete the hand — the round wrap reverts');
 
     await recordWinKeyboard(page, g1, { winnerChair: 0, winType: 'discard', discarderChair: 1, bao: false, faan: 12 });
-    await note(page, 'Game 1: redo — round wraps to South again');
+    await note(page, 'Game 1: record it again — round wraps to South again');
 
     await endGame(page, g1);
     await note(page, 'Game 1: manually ended (cancelled)');

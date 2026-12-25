@@ -129,7 +129,7 @@ final class GameRepo
         )->execute([$status, $pauseId, $id]);
     }
 
-    /** Undo of the hand that completed a game (docs-initial-build/02-scoring-engine.md § Undo). */
+    /** The hand that completed a game was deleted, or edited so that it no longer does. */
     public function reopen(int $id): void
     {
         $this->pdo->prepare("UPDATE games SET status = 'in_progress', ended_at = NULL WHERE id = ?")->execute([$id]);

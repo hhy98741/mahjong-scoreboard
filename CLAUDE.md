@@ -30,10 +30,10 @@ maintained, and not authoritative over the code.
   chairs. A stray `% 4` where `N` belongs — or `N` where `4` belongs — is the most likely
   bug in this codebase. See `docs/DECISIONS.md` D23, D23b, D23c, D24.
 - **Hands are an ordered log, and all state is derived from it.** Player scores and
-  round/dealer state always come from replaying `hands` in order. Hands are added and undone
+  round/dealer state always come from replaying `hands` in order. Hands are added and deleted
   only at the end. The one permitted in-place change is `GameService::editHand()`, which
   corrects a hand while its game is in progress and replays the game. See
-  `docs/DECISIONS.md` D36.
+  `docs/DECISIONS.md` D36, D40.
 - **Rulesets are snapshotted onto a game at creation.** Editing a ruleset must never
   change the scores of a game already played.
 - **All point values are integers.** Points only, no decimals, no currency. Nothing in
@@ -108,8 +108,8 @@ clicks and the documented keyboard shortcuts (`docs-initial-build/04-frontend.md
 shortcuts),
 never the API directly for anything under test — through: Setup player creation, three full
 games (N=4, N=3, and N=2 seated at the *non-default* East+South pair), every win type and
-both 包 flavours (discard-bao and self-pick-bao), a full 4-round wrap, undo/redo of both a
-mid-game hand and the hand that completes a game, and the Tier 1 history reports (Games list,
+both 包 flavours (discard-bao and self-pick-bao), a full 4-round wrap, editing and deleting
+both a mid-game hand and the hand that completes a game, and the Tier 1 history reports (Games list,
 Game detail, Leaderboard, Player detail), plus a no-crash smoke pass over the Tier 2/3 tabs.
 
 Every assertion diffs the DOM against an independently-fetched `GET /api/games/{id}` (or
