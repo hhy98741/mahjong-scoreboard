@@ -28,7 +28,7 @@ tweaks). Four optional Tier 3 reports remain unbuilt — see [`docs/README.md`](
 - **Hong Kong scoring** — a fully editable 番 → base points table on the ruleset, plus a
   per-game selectable range (the table may run 0–13 while a given game allows only 2–8),
   with standard HK payments
-  (discarder pays double; self-pick pays all), 包 liability, 打和 draws, and penalties.
+  (discarder pays double; self-pick pays all), 包 liability, 摸王 draws, and penalties.
 - **Reusable players** with uploaded avatars.
 - **Long-term history** — past games, leaderboards, per-player stats, and reports.
 - **Bilingual** — English, 中文 (Hong Kong Cantonese), or both.
