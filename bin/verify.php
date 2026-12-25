@@ -236,6 +236,12 @@ function verifyGame(PDO $pdo, int $gameId, callable $fail): void
         }
     }
 
+    $openStmt = $pdo->prepare('SELECT COUNT(*) FROM game_pauses WHERE game_id = ? AND resumed_at IS NULL');
+    $openStmt->execute([$gameId]);
+    if ((int) $openStmt->fetchColumn() > ($game['status'] === 'in_progress' ? 1 : 0)) {
+        $fail("game {$gameId}: has a break that was never finished (D38)");
+    }
+
     if ($game['status'] === 'in_progress' && $state->isComplete) {
         $fail("game {$gameId}: replay says complete but status is still 'in_progress'");
     }

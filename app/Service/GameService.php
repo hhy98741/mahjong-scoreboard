@@ -10,6 +10,7 @@ use App\Domain\Ruleset;
 use App\Domain\Scoring;
 use App\Repo\GameRepo;
 use App\Repo\HandRepo;
+use App\Repo\PauseRepo;
 use App\Repo\PlayerRepo;
 use App\Repo\RulesetRepo;
 use PDO;
@@ -35,6 +36,7 @@ final class GameService
 
     private readonly GameRepo $games;
     private readonly HandRepo $hands;
+    private readonly PauseRepo $pauses;
     private readonly PlayerRepo $players;
     private readonly RulesetRepo $rulesets;
 
@@ -42,6 +44,7 @@ final class GameService
     {
         $this->games = new GameRepo($pdo);
         $this->hands = new HandRepo($pdo);
+        $this->pauses = new PauseRepo($pdo);
         $this->players = new PlayerRepo($pdo);
         $this->rulesets = new RulesetRepo($pdo);
     }
@@ -183,6 +186,7 @@ final class GameService
                 $this->pdo->rollBack();
                 throw new DomainException('Hands may only be recorded on a game in progress.'); // rule 9
             }
+            $this->requireNotPaused($gameId);
 
             // Step 2: replay for the authoritative round_wind / dealer_wind_index / hand_number.
             // Never trust client-supplied state.
@@ -242,6 +246,7 @@ final class GameService
             if ($game['status'] !== 'in_progress') {
                 throw new ConflictException('Hands can only be edited while the game is in progress.');
             }
+            $this->requireNotPaused($gameId);
 
             $handRows = $this->hands->listForGame($gameId);
             $index = array_search($handId, array_column($handRows, 'id'), true);
@@ -307,6 +312,7 @@ final class GameService
                 $this->pdo->rollBack();
                 throw new ConflictException('This game has no hands to undo.');
             }
+            $this->requireNotPaused($gameId);
 
             $this->hands->deleteLast($gameId); // V8: only the highest hand_number is ever deleted
 
@@ -323,6 +329,73 @@ final class GameService
         }
 
         return $this->assemblePayload($gameId);
+    }
+
+    /**
+     * Starts a break (D38). Hands cannot be recorded, edited or undone until
+     * resumeGame(), so a break always falls between two hands.
+     *
+     * @return array<string,mixed>|null null if the game does not exist
+     */
+    public function pauseGame(int $gameId): ?array
+    {
+        return $this->changePause($gameId, function (?int $openId) use ($gameId): void {
+            if ($openId !== null) {
+                throw new ConflictException('This game is already paused.');
+            }
+            $this->pauses->start($gameId);
+        });
+    }
+
+    /** @return array<string,mixed>|null null if the game does not exist */
+    public function resumeGame(int $gameId, string $note): ?array
+    {
+        $note = trim($note);
+        if (mb_strlen($note) > 255) {
+            throw new DomainException('note must be 255 characters or fewer.');
+        }
+
+        return $this->changePause($gameId, function (?int $openId) use ($note): void {
+            if ($openId === null) {
+                throw new ConflictException('This game is not paused.');
+            }
+            $this->pauses->finish($openId, $note === '' ? null : $note);
+        });
+    }
+
+    /**
+     * @param callable(?int $openId): void $change given the break going on now, if any
+     * @return array<string,mixed>|null null if the game does not exist
+     */
+    private function changePause(int $gameId, callable $change): ?array
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $game = $this->games->lockForUpdate($gameId);
+            if ($game === null) {
+                $this->pdo->rollBack();
+                return null;
+            }
+            if ($game['status'] !== 'in_progress') {
+                throw new ConflictException('This game has already ended.');
+            }
+            $change($this->pauses->openId($gameId));
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        return $this->assemblePayload($gameId);
+    }
+
+    private function requireNotPaused(int $gameId): void
+    {
+        if ($this->pauses->openId($gameId) !== null) {
+            throw new ConflictException('This game is paused. Resume it first.');
+        }
     }
 
     /** @return array<string,mixed>|null null if the game does not exist */
@@ -344,7 +417,14 @@ final class GameService
                 throw new ConflictException('This game has already ended.');
             }
 
-            $this->games->endGame($gameId, $status);
+            // Nobody came back from the break, so play ended when it began.
+            $openPauseId = $this->pauses->openId($gameId);
+            if ($openPauseId === null) {
+                $this->games->endGame($gameId, $status);
+            } else {
+                $this->games->endGameAtPause($gameId, $status, $openPauseId);
+                $this->pauses->delete($openPauseId);
+            }
             $this->pdo->commit();
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
@@ -486,6 +566,7 @@ final class GameService
             'starting_points' => $game['starting_points'],
             'started_at' => self::toIso8601($game['started_at']),
             'ended_at' => $game['ended_at'] !== null ? self::toIso8601($game['ended_at']) : null,
+            'paused_seconds' => $this->pauses->pausedSeconds($gameId),
             'seats' => $seats,
         ];
     }
@@ -584,6 +665,12 @@ final class GameService
                 'is_complete' => $state->isComplete,
             ],
             'hands' => $handsPayload,
+            'pauses' => array_map(static fn (array $p): array => [
+                'id' => $p['id'],
+                'paused_at' => self::toIso8601($p['paused_at']),
+                'resumed_at' => $p['resumed_at'] !== null ? self::toIso8601($p['resumed_at']) : null,
+                'note' => $p['note'],
+            ], $this->pauses->listForGame($game['id'])),
         ];
     }
 

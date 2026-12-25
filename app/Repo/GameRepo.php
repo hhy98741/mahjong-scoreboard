@@ -121,6 +121,14 @@ final class GameRepo
         $this->pdo->prepare("UPDATE games SET status = ?, ended_at = NOW() WHERE id = ?")->execute([$status, $id]);
     }
 
+    /** Ends a paused game as of the moment its break began (D38). */
+    public function endGameAtPause(int $id, string $status, int $pauseId): void
+    {
+        $this->pdo->prepare(
+            'UPDATE games SET status = ?, ended_at = (SELECT paused_at FROM game_pauses WHERE id = ?) WHERE id = ?'
+        )->execute([$status, $pauseId, $id]);
+    }
+
     /** Undo of the hand that completed a game (docs-initial-build/02-scoring-engine.md § Undo). */
     public function reopen(int $id): void
     {

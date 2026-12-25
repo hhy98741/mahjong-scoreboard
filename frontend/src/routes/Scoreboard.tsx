@@ -5,6 +5,7 @@ import { Confirm } from '../components/Confirm.tsx';
 import { EditHandModal } from '../components/EditHandModal.tsx';
 import { EntryBar } from '../components/EntryBar.tsx';
 import { HandHistory } from '../components/HandHistory.tsx';
+import { PauseModal } from '../components/PauseModal.tsx';
 import { SeatingDiamond } from '../components/SeatingDiamond.tsx';
 import { Standings } from '../components/Standings.tsx';
 import { api, ApiError } from '../api.ts';
@@ -84,6 +85,8 @@ export function Scoreboard({ id }: ScoreboardProps) {
   const canEdit = payload.game.status === 'in_progress';
   const editingHand = canEdit ? (payload.hands.find((h) => h.id === editingId) ?? null) : null;
 
+  const openPause = payload.pauses.find((p) => p.resumed_at === null) ?? null;
+
   // Manual early finish (menu bar -> End game). "abandoned", not
   // "completed" — bin/verify.php asserts completed => replay says complete,
   // and a manual stop is by definition before that (.claude/memory).
@@ -148,7 +151,7 @@ export function Scoreboard({ id }: ScoreboardProps) {
             setRevealed(true);
             setCelebrating(true);
           }}
-          dialogOpen={editingHand !== null || celebrating}
+          dialogOpen={editingHand !== null || celebrating || openPause !== null}
         />
       </div>
 
@@ -162,13 +165,19 @@ export function Scoreboard({ id }: ScoreboardProps) {
         />
       )}
 
+      {openPause && (
+        <PauseModal key={openPause.id} gameId={id} pause={openPause} onEndGame={() => setEndConfirmOpen(true)} />
+      )}
+
       {celebrating && isOver && (
         <WinnerPodium seats={payload.seats} startingPoints={payload.game.starting_points} onClose={() => setCelebrating(false)} />
       )}
 
       {endConfirmOpen && (
         <Confirm
-          message="End this game now? The game and its scores stay recorded, but it will be marked as ended early rather than completed."
+          message={`End this game now? The game and its scores stay recorded, but it will be marked as ended early rather than completed.${
+            openPause ? ' It will count as having ended when this break started.' : ''
+          }`}
           confirmLabel="End game"
           danger
           onConfirm={() => void endGame()}

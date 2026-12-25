@@ -107,6 +107,14 @@ export interface Hand {
   created_at: string;
 }
 
+// A break during a game (D38). resumed_at is null while it is going on.
+export interface Pause {
+  id: number;
+  paused_at: string;
+  resumed_at: string | null;
+  note: string | null;
+}
+
 // GET /api/games/{id}, GET /api/games/current, and every write on a game —
 // the frontend replaces its whole store with this on every response
 // (docs-initial-build/04-frontend.md § State discipline). Never patch it locally.
@@ -116,6 +124,7 @@ export interface GameStatePayload {
   seats: Seat[];
   state: GameStateInfo;
   hands: Hand[];
+  pauses: Pause[]; // oldest first
 }
 
 export interface GameSummarySeat {
@@ -134,6 +143,7 @@ export interface GameSummary {
   starting_points: number;
   started_at: string;
   ended_at: string | null;
+  paused_seconds: number; // finished breaks, not playing time (D38)
   seats: GameSummarySeat[];
 }
 

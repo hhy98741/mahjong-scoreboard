@@ -9,7 +9,8 @@ function dateTime(d: Date): string {
   return `${d.toLocaleDateString()} ${time(d)}`;
 }
 
-function time(d: Date): string {
+/** The time of day alone. */
+export function time(d: Date): string {
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
@@ -26,10 +27,19 @@ export function gameSpan(game: GameTimes): string {
   return `${gameWhen(game)} – ${sameDay ? time(end) : dateTime(end)}`;
 }
 
-/** Time between two API timestamps, e.g. "42 min" or "1h 5m". */
-export function duration(from: string, to: string): string {
-  const ms = new Date(to).getTime() - new Date(from).getTime();
+/** Milliseconds between two API timestamps, never negative. */
+export function elapsed(from: string, to: string): number {
+  return Math.max(0, new Date(to).getTime() - new Date(from).getTime());
+}
+
+/** A length of time to the nearest minute, e.g. "42 min" or "1h 5m". */
+export function formatDuration(ms: number): string {
   const minutes = Math.max(0, Math.round(ms / 60000));
   if (minutes < 60) return `${minutes} min`;
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+/** Whether a break is long enough to be worth showing: not "0 min". */
+export function isNoticeable(ms: number): boolean {
+  return Math.round(ms / 60000) > 0;
 }

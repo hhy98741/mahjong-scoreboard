@@ -535,8 +535,8 @@
   padding: 0.6em 1.6em;
 }
 
-.undo-btn {
-  margin-left: auto;
+.pause-btn {
+  margin-left: auto; /* pushes itself and Undo to the right */
 }
 
 .game-complete-banner {
@@ -620,6 +620,34 @@
 .edit-hand-notice {
   color: var(--gold);
   font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- pause */
+
+.pause-card {
+  text-align: center;
+}
+
+.pause-card:focus {
+  outline: none;
+}
+
+.pause-card h2 {
+  font-size: 1.8rem;
+}
+
+.pause-clock {
+  margin: 0.5rem 0 0;
+  font-size: 4.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  color: var(--gold);
+}
+
+.pause-card .field {
+  margin-top: 1.5rem;
+  text-align: left;
 }
 
 /* ---------------------------------------------------------------- podium */

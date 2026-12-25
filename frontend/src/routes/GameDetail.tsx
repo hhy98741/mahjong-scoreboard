@@ -8,7 +8,7 @@ import { api, ApiError } from '../api.ts';
 import { describeHand, HandHistory, signed } from '../components/HandHistory.tsx';
 import { ScoreChart } from '../components/ScoreChart.tsx';
 import type { ChartSection } from '../components/ScoreChart.tsx';
-import { duration, gameSpan } from '../gameTime.ts';
+import { elapsed, formatDuration, gameSpan, isNoticeable, time } from '../gameTime.ts';
 import { roundLabel } from '../i18n/terms.ts';
 import type { Lang } from '../i18n/terms.ts';
 import { lang } from '../store.ts';
@@ -22,18 +22,24 @@ interface GameDetailProps {
 // One section per round played. Each point is the score after a hand, so a round
 // runs from the previous round's last point to its own last point. Its time runs
 // the same way: from when the previous round's last hand was recorded (or the
-// game started) to when its own last hand was.
+// game started) to when its own last hand was, less any breaks. A break always
+// falls between two hands, so it belongs to exactly one round (D38).
 function roundSections(game: GameStatePayload, curve: GameCurve, lang: Lang): ChartSection[] {
   const hands = [...game.hands].reverse(); // the API lists newest first
   const starts = [0, ...curve.round_boundaries.map((hn) => hands.findIndex((h) => h.hand_number === hn))];
   return starts.map((start, i) => {
     const last = (starts[i + 1] ?? hands.length) - 1;
     const startedAt = hands[start - 1]?.created_at ?? game.game.started_at;
+    const endedAt = hands[last]!.created_at;
+    const paused = game.pauses
+      .filter((p) => p.resumed_at !== null && p.paused_at >= startedAt && p.paused_at < endedAt)
+      .reduce((sum, p) => sum + elapsed(p.paused_at, p.resumed_at!), 0);
     return {
       from: Math.max(0, start - 1),
       to: last,
       label: roundLabel(hands[start]!.round_wind, lang),
-      detail: duration(startedAt, hands[last]!.created_at),
+      detail: formatDuration(elapsed(startedAt, endedAt) - paused),
+      note: isNoticeable(paused) ? `+ ${formatDuration(paused)} break` : undefined,
     };
   });
 }
@@ -95,6 +101,8 @@ export function GameDetail({ id }: GameDetailProps) {
     };
   }, [id]);
 
+  const breaks = (game?.pauses ?? []).filter((p) => p.resumed_at !== null && isNoticeable(elapsed(p.paused_at, p.resumed_at)));
+
   return (
     <div class="history-page">
       <header class="top-toolbar">
@@ -135,6 +143,15 @@ export function GameDetail({ id }: GameDetailProps) {
                     </span>
                   ))}
                 </div>
+
+                {breaks.length > 0 && (
+                  <p class="chart-breaks">
+                    <strong>Breaks:</strong>{' '}
+                    {breaks
+                      .map((p) => `${p.note ? `${p.note}, ` : ''}${formatDuration(elapsed(p.paused_at, p.resumed_at!))} at ${time(new Date(p.paused_at))}`)
+                      .join(' · ')}
+                  </p>
+                )}
 
                 <div class="table-scroll">
                   <table class="curve-table">

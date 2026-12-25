@@ -696,6 +696,48 @@ $router->delete('/api/games/{id}/hands/last', function (Request $request, string
     Response::json($payload);
 });
 
+$router->post('/api/games/{id}/pause', function (Request $request, string $id) use ($config): void {
+    $service = new GameService(Db::connect($config));
+
+    try {
+        $payload = $service->pauseGame((int) $id);
+    } catch (ConflictException $e) {
+        Response::error('conflict', $e->getMessage(), 409);
+        return;
+    } catch (DomainException $e) {
+        Response::error('validation_failed', $e->getMessage(), 422);
+        return;
+    }
+
+    if ($payload === null) {
+        Response::error('not_found', 'Game not found.', 404);
+        return;
+    }
+
+    Response::json($payload);
+});
+
+$router->post('/api/games/{id}/resume', function (Request $request, string $id) use ($config): void {
+    $service = new GameService(Db::connect($config));
+
+    try {
+        $payload = $service->resumeGame((int) $id, is_string($request->body['note'] ?? null) ? $request->body['note'] : '');
+    } catch (ConflictException $e) {
+        Response::error('conflict', $e->getMessage(), 409);
+        return;
+    } catch (DomainException $e) {
+        Response::error('validation_failed', $e->getMessage(), 422);
+        return;
+    }
+
+    if ($payload === null) {
+        Response::error('not_found', 'Game not found.', 404);
+        return;
+    }
+
+    Response::json($payload);
+});
+
 $router->post('/api/games/{id}/end', function (Request $request, string $id) use ($config): void {
     $service = new GameService(Db::connect($config));
     $status = is_string($request->body['status'] ?? null) ? $request->body['status'] : '';

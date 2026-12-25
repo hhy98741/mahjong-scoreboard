@@ -214,6 +214,19 @@ export function EntryBar({ payload, lang, awaitingReveal, onReveal, dialogOpen }
     }
   }
 
+  async function pauseGame(): Promise<void> {
+    if (submitting) return;
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      currentGame.value = await api.pauseGame(game.id); // the board shows the pause dialog
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : 'Failed to pause the game.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function confirmUndo(): Promise<void> {
     setUndoConfirmOpen(false);
     setSubmitting(true);
@@ -475,6 +488,9 @@ export function EntryBar({ payload, lang, awaitingReveal, onReveal, dialogOpen }
         </button>
         <button type="button" onClick={() => setHelpOpen(true)} title="Keyboard shortcuts">
           ?
+        </button>
+        <button type="button" class="pause-btn" disabled={submitting} onClick={() => void pauseGame()}>
+          Pause game
         </button>
         <button type="button" class="undo-btn" disabled={!lastHand || submitting} onClick={() => setUndoConfirmOpen(true)}>
           ↶ Undo hand {lastHand?.hand_number ?? ''}

@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError } from '../api.ts';
-import { duration, gameSpan, gameWhen } from '../gameTime.ts';
+import { elapsed, formatDuration, gameSpan, gameWhen, isNoticeable } from '../gameTime.ts';
 import { lang, session } from '../store.ts';
 import { Confirm } from '../components/Confirm.tsx';
 import { StatsFilterBar } from '../components/StatsFilterBar.tsx';
@@ -97,6 +97,15 @@ function summarizeMargin(game: GameSummary): { winnerName: string; margin: numbe
   return { winnerName: winner.player.name, margin: runnerUp ? winner.total - runnerUp.total : winner.total };
 }
 
+// Time actually played, with any breaks alongside: they are what separates it
+// from the start and end times above (D38).
+function playingTime(game: GameSummary): string {
+  if (game.ended_at === null) return 'In progress';
+  const paused = game.paused_seconds * 1000;
+  const played = formatDuration(elapsed(game.started_at, game.ended_at) - paused);
+  return isNoticeable(paused) ? `${played} + ${formatDuration(paused)} break` : played;
+}
+
 function GamesTab({ filters, onDeleted }: { filters: StatsFilters; onDeleted: () => void }) {
   const isAdmin = session.value?.is_admin ?? false; // the API enforces this too
   const [deleteTarget, setDeleteTarget] = useState<GameSummary | null>(null);
@@ -173,7 +182,7 @@ function GamesTab({ filters, onDeleted }: { filters: StatsFilters; onDeleted: ()
               </div>
               <div class="game-card-footer">
                 <span>{game.player_count} players</span>
-                <span>{game.ended_at === null ? 'In progress' : duration(game.started_at, game.ended_at)}</span>
+                <span>{playingTime(game)}</span>
                 {summary && <span>{summary.winnerName} won by {summary.margin}</span>}
               </div>
               <div class="game-card-actions">

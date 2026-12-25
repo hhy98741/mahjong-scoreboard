@@ -777,8 +777,31 @@ async function main() {
     api = await assertGameState(page, g2, 'game2 after round wrap');
     check('game2: round wrapped to South (3 deals/round)', api.state.round_wind === 1 && api.state.dealer_wind_index === 0, JSON.stringify(api.state));
 
-    await endGame(page, g2);
+    const handsBefore = api.hands.length;
+    // Pause (D38): survives a reload with its note, blocks the board, resumes.
+    const clickAndWait = (path, selector) =>
+      Promise.all([page.waitForResponse((r) => r.url().endsWith(`/api/games/${g2}/${path}`)), page.click(selector)]);
+    await clickAndWait('pause', '.pause-btn');
+    await page.fill('#pause-note', 'Dinner');
+    await page.reload();
+    await page.waitForSelector('.pause-card');
+    check('game2: pause note survives a reload', (await page.inputValue('#pause-note')) === 'Dinner', '');
+    await settledPress(page, 'Escape');
+    await page.locator('.pause-card').focus();
+    await settledPress(page, 'y'); // would record a draw if the board were live
+    check('game2: still paused', (await page.locator('.pause-card').count()) === 1, '');
+    await clickAndWait('resume', '.pause-card button:has-text("Resume game")');
+    api = await assertGameState(page, g2, 'game2 after resume');
+    check('game2: break saved, no hand recorded', api.pauses.length === 1 && api.pauses[0].note === 'Dinner' && api.hands.length === handsBefore, JSON.stringify(api.pauses));
+
+    // Ending during a second break discards that break.
+    await clickAndWait('pause', '.pause-btn');
+    await page.click('.pause-card button:has-text("End game")');
+    await clickAndWait('end', '.confirm-card button:has-text("End game")');
+    await checkPodium(page, g2);
+    check('game2: pause dialog gone', (await page.locator('.pause-card').count()) === 0, '');
     api = await getGameState(page, g2);
+    check('game2: open break dropped on ending', api.pauses.length === 1, JSON.stringify(api.pauses));
     check('game2: status abandoned', api.game.status === 'abandoned', api.game.status);
 
     // ---------------------------------------------------------- Game 3: N=2

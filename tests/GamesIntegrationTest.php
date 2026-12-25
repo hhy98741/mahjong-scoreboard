@@ -298,6 +298,65 @@ final class GamesIntegrationTest extends TestCase
         }
     }
 
+    public function testPausesBlockPlayAndComeOffTheClock(): void
+    {
+        $playerIds = $this->makePlayers(2);
+        $created = self::$service->createGame([
+            'ruleset_id' => $this->findHongKongStandardRulesetId(),
+            'player_count' => 2,
+            'seats' => [['wind' => 0, 'player_id' => $playerIds[0]], ['wind' => 2, 'player_id' => $playerIds[1]]],
+        ], null);
+        $gameId = $created['game']['id'];
+        $this->assertSame([], $created['pauses']);
+        $conflicts = function (callable $call): void {
+            try {
+                $call();
+            } catch (ConflictException) {
+                $this->addToAssertionCount(1);
+                return;
+            }
+            $this->fail('expected ConflictException');
+        };
+
+        try {
+            $hand = self::$service->recordHand($gameId, ['outcome' => 'draw'], null)['hands'][0];
+            $conflicts(fn () => self::$service->resumeGame($gameId, ''));
+
+            $paused = self::$service->pauseGame($gameId);
+            $this->assertNull($paused['pauses'][0]['resumed_at']);
+            $this->assertEqualsWithDelta(time(), strtotime($paused['pauses'][0]['paused_at']), 60); // real UTC (D33)
+            $conflicts(fn () => self::$service->pauseGame($gameId));
+            $conflicts(fn () => self::$service->recordHand($gameId, ['outcome' => 'draw'], null));
+            $conflicts(fn () => self::$service->editHand($gameId, $hand['id'], ['outcome' => 'draw']));
+            $conflicts(fn () => self::$service->undoLastHand($gameId));
+
+            // Pretend it started 30 minutes ago.
+            $backdate = self::$pdo->prepare('UPDATE game_pauses SET paused_at = paused_at - INTERVAL 30 MINUTE WHERE game_id = ? AND resumed_at IS NULL');
+            $backdate->execute([$gameId]);
+            $resumed = self::$service->resumeGame($gameId, '  Dinner ');
+            $this->assertSame('Dinner', $resumed['pauses'][0]['note']);
+            $this->assertNotNull($resumed['pauses'][0]['resumed_at']);
+            $summary = array_column(self::$service->listSummaries([]), null, 'id')[$gameId];
+            $this->assertEqualsWithDelta(1800, $summary['paused_seconds'], 5);
+            $this->assertCount(2, self::$service->recordHand($gameId, ['outcome' => 'draw'], null)['hands']);
+
+            // Ending during a break drops it and ends the game when it began.
+            self::$service->pauseGame($gameId);
+            $backdate->execute([$gameId]);
+            $pausedAt = self::$service->assemblePayload($gameId)['pauses'][1]['paused_at'];
+            $ended = self::$service->endGame($gameId, 'abandoned');
+            $this->assertSame($pausedAt, $ended['game']['ended_at']);
+            $this->assertCount(1, $ended['pauses']);
+            $this->assertVerifyReportsNoDrift();
+            $conflicts(fn () => self::$service->pauseGame($gameId));
+        } finally {
+            self::$games->hardDelete($gameId);
+            foreach ($playerIds as $playerId) {
+                self::$players->softDelete($playerId);
+            }
+        }
+    }
+
     /** Runs the actual bin/verify.php as a subprocess against the live database. */
     private function assertVerifyReportsNoDrift(): void
     {

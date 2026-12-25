@@ -20,6 +20,7 @@ export interface ChartSection {
   to: number;
   label: string;
   detail: string;
+  note?: string; // a third line, below the detail
 }
 
 const AXIS_LABEL_HEIGHT = 13; // keeps the y-axis labels from overlapping
@@ -40,7 +41,7 @@ interface ScoreChartProps {
 
 export function ScoreChart({ series, sections = [], height = 240, baseline = 0, renderDetail }: ScoreChartProps) {
   const width = 800;
-  const padding = { top: sections.length > 0 ? 48 : 12, right: 12, bottom: 12, left: 44 };
+  const padding = { top: sections.length === 0 ? 12 : sections.some((s) => s.note) ? 62 : 48, right: 12, bottom: 12, left: 44 };
   const innerWidth = width - padding.left - padding.right;
   const innerHeight = height - padding.top - padding.bottom;
 
@@ -97,12 +98,17 @@ export function ScoreChart({ series, sections = [], height = 240, baseline = 0, 
         {sections.slice(1).map(({ from }) => (
           <line key={from} x1={xAt(from)} y1={padding.top} x2={xAt(from)} y2={height - padding.bottom} class="score-chart-boundary" />
         ))}
-        {sections.map(({ from, label, detail }, i) => (
+        {sections.map(({ from, label, detail, note }, i) => (
           <text key={from} x={labelX[i]} y={18} class="score-chart-section">
             {label}
             <tspan x={labelX[i]} dy={15} class="score-chart-section-detail">
               {detail}
             </tspan>
+            {note && (
+              <tspan x={labelX[i]} dy={14} class="score-chart-section-note">
+                {note}
+              </tspan>
+            )}
           </text>
         ))}
         <text x={4} y={yAt(dataMax) + 4} class="score-chart-axis-label">
