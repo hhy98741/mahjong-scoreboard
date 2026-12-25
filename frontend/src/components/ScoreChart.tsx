@@ -11,20 +11,24 @@ interface Series {
   id: number;
   name: string;
   color: string;
-  points: number[]; // y-values, one per x position 0..n-1
+  points: number[]; // y-values, one per point
 }
+
+// Positions along the x axis are in whatever unit `xs` uses, starting from 0;
+// without `xs` that is simply the point's index.
 
 /** A labelled stretch of the x axis, e.g. one round of a game. */
 export interface ChartSection {
-  from: number; // x position (index) where it starts; a dotted line marks every start but the first
+  from: number; // a dotted line marks every start but the first
   to: number;
   label: string;
   detail: string;
 }
 
-/** Something that happened between two points, e.g. a break between hands. */
+/** A stretch during which nothing changed, e.g. a break. Lines run flat across it. */
 export interface ChartGap {
-  after: number; // index of the point before it: -1 is before the first point
+  from: number;
+  to: number;
   name: string; // may be empty
   detail: string;
 }
@@ -61,7 +65,9 @@ function placeLabels(wanted: number[], widths: number[], rowWidth: number): numb
 interface ScoreChartProps {
   series: Series[];
   sections?: ChartSection[]; // left to right
-  gaps?: ChartGap[]; // left to right, at most one per `after`
+  gaps?: ChartGap[]; // left to right
+  xs?: number[]; // ascending position of each point; evenly spaced if absent
+  cuts?: number[]; // positions to mark as not drawn to scale
   height?: number;
   // Contents of the pop-up shown while pointing at x position `index`. Without
   // it the chart does not respond to the pointer.
@@ -72,7 +78,7 @@ interface ScoreChartProps {
   baseline?: number;
 }
 
-export function ScoreChart({ series, sections = [], gaps = [], height: plainHeight = 240, baseline = 0, renderDetail }: ScoreChartProps) {
+export function ScoreChart({ series, sections = [], gaps = [], xs: givenXs, cuts = [], height: plainHeight = 240, baseline = 0, renderDetail }: ScoreChartProps) {
   const width = 800;
   const gapRoom = gaps.length > 0 ? GAP_LABEL_ROOM : 0;
   const height = plainHeight + gapRoom;
@@ -80,13 +86,14 @@ export function ScoreChart({ series, sections = [], gaps = [], height: plainHeig
   const innerWidth = width - padding.left - padding.right;
   const innerHeight = height - padding.top - padding.bottom;
 
-  const maxLen = Math.max(1, ...series.map((s) => s.points.length));
+  const xs = givenXs ?? Array.from({ length: Math.max(1, ...series.map((s) => s.points.length)) }, (_, i) => i);
+  const span = Math.max(xs[xs.length - 1] ?? 0, gaps[gaps.length - 1]?.to ?? 0);
   const allValues = series.flatMap((s) => s.points);
   const dataMax = allValues.length > 0 ? Math.max(...allValues, baseline) : baseline;
   const dataMin = allValues.length > 0 ? Math.min(...allValues, baseline) : baseline;
   const range = dataMax - dataMin || 1;
 
-  const xAt = (i: number): number => padding.left + (maxLen <= 1 ? 0 : (i / (maxLen - 1)) * innerWidth);
+  const xAt = (x: number): number => padding.left + (span === 0 ? 0 : (x / span) * innerWidth);
   const yAt = (v: number): number => padding.top + innerHeight - ((v - dataMin) / range) * innerHeight;
 
   const baselineY = yAt(baseline);
@@ -99,9 +106,7 @@ export function ScoreChart({ series, sections = [], gaps = [], height: plainHeig
     width
   );
 
-  // A gap fills the space between its two points; before the first or after
-  // the last there is none, so it narrows to a line at that end.
-  const bands = gaps.map(({ after }) => ({ left: xAt(Math.max(0, after)), right: xAt(Math.min(maxLen - 1, after + 1)) }));
+  const bands = gaps.map(({ from, to }) => ({ left: xAt(from), right: xAt(to) }));
   const fullLabels = gaps.map(({ name, detail }) => {
     const short = name.length > GAP_NAME_MAX ? `${name.slice(0, GAP_NAME_MAX - 1).trimEnd()}…` : name;
     return short === '' ? detail : `${short} · ${detail}`;
@@ -114,6 +119,13 @@ export function ScoreChart({ series, sections = [], gaps = [], height: plainHeig
     width
   );
 
+  // Path steps that keep a line level from point i to the end of the last gap
+  // before the next point, so no score seems to move during a break.
+  function holdAfter(i: number, value: number): string {
+    const last = gaps.filter((g) => g.from >= xs[i]! && (i === xs.length - 1 || g.to <= xs[i + 1]!)).pop();
+    return last ? ` L ${xAt(last.to)} ${yAt(value)}` : '';
+  }
+
   // The point nearest the pointer, and where the pointer is inside the wrapper.
   const [hover, setHover] = useState<{ index: number; x: number; y: number; width: number } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -122,12 +134,12 @@ export function ScoreChart({ series, sections = [], gaps = [], height: plainHeig
     const box = wrap.current?.getBoundingClientRect();
     if (!renderDetail || !box) return;
     const x = e.clientX - box.left;
-    const plotted = ((x / box.width) * width - padding.left) / innerWidth;
-    const index = Math.max(0, Math.min(maxLen - 1, Math.round(plotted * (maxLen - 1))));
+    const distance = (i: number): number => Math.abs(xAt(xs[i]!) - (x / box.width) * width);
+    const index = xs.reduce((best, _, i) => (distance(i) < distance(best) ? i : best), 0);
     setHover({ index, x, y: e.clientY - box.top, width: box.width });
   }
 
-  const hovered = renderDetail && hover && hover.index < maxLen ? hover : null;
+  const hovered = renderDetail && hover && hover.index < xs.length ? hover : null;
   const onRight = hovered !== null && hovered.x > hovered.width / 2;
 
   return (
@@ -142,10 +154,10 @@ export function ScoreChart({ series, sections = [], gaps = [], height: plainHeig
       <svg viewBox={`0 0 ${width} ${height}`} class="score-chart" role="img" aria-label="Cumulative points chart">
         <line x1={padding.left} y1={baselineY} x2={width - padding.right} y2={baselineY} class="score-chart-zero" />
         {bands.map(({ left, right }, i) => (
-          <g key={gaps[i]!.after} class="score-chart-gap">
+          <g key={i} class="score-chart-gap">
             <rect x={left} y={padding.top} width={right - left} height={innerHeight} />
             <line x1={left} y1={padding.top} x2={left} y2={height - padding.bottom} />
-            {right > left && <line x1={right} y1={padding.top} x2={right} y2={height - padding.bottom} />}
+            <line x1={right} y1={padding.top} x2={right} y2={height - padding.bottom} />
             <text x={gapLabelX[i]} y={height - 9}>
               {gapLabels[i]}
             </text>
@@ -174,15 +186,19 @@ export function ScoreChart({ series, sections = [], gaps = [], height: plainHeig
           </text>
         )}
         {series.map((s) => {
-          const d = s.points.map((v, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${yAt(v)}`).join(' ');
+          const d = s.points.map((v, i) => `${i === 0 ? 'M' : 'L'} ${xAt(xs[i]!)} ${yAt(v)}${holdAfter(i, v)}`).join(' ');
           return <path key={s.id} d={d} fill="none" stroke={s.color} stroke-width="2.5" />;
         })}
+        {cuts.map((x) => (
+          // The usual "//" across the axis where it has been cut short.
+          <path key={x} class="score-chart-cut" d={`M ${xAt(x) - 6} ${height - padding.bottom + 6} l 5 -12 m 3 0 l -5 12`} />
+        ))}
         {hovered && (
           <g class="score-chart-hover">
-            <line x1={xAt(hovered.index)} y1={padding.top} x2={xAt(hovered.index)} y2={height - padding.bottom} />
+            <line x1={xAt(xs[hovered.index]!)} y1={padding.top} x2={xAt(xs[hovered.index]!)} y2={height - padding.bottom} />
             {series.map((s) => {
               const v = s.points[hovered.index];
-              return v === undefined ? null : <circle key={s.id} cx={xAt(hovered.index)} cy={yAt(v)} r={5} fill={s.color} />;
+              return v === undefined ? null : <circle key={s.id} cx={xAt(xs[hovered.index]!)} cy={yAt(v)} r={5} fill={s.color} />;
             })}
           </g>
         )}

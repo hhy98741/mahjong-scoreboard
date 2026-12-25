@@ -433,6 +433,18 @@
   stroke-dasharray: 3 4;
 }
 
+.score-chart-cut {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.chart-cut-note {
+  margin: 0.4rem 0 0;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
 .score-chart-gap text {
   fill: var(--gold);
   font-size: 11px;

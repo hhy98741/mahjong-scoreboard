@@ -549,10 +549,15 @@ async function checkHistoryReports(page, players, gameIds) {
     sections.length === wantRounds.length && sections.every((s, k) => s.startsWith(wantRounds[k]) && /\d+ min$/.test(s)),
     JSON.stringify(sections)
   );
-  // Pointing at either end of the graph names the first and last hand.
+  // Pointing at the left end shows the start, then the first and last hand.
   const chart = page.locator('.score-chart');
   const box = await chart.boundingBox();
-  for (const [x, hand] of [[box.width * 0.06, detailApi.hands.at(-1)], [box.width * 0.98, detailApi.hands[0]]]) {
+  await chart.hover({ position: { x: box.width * 0.03, y: box.height / 2 } });
+  const startText = await page.locator('.score-chart-detail').innerText();
+  check('game detail: chart starts level', startText.includes(`Start · ${detailApi.game.starting_points} each`), startText);
+  // Hands seconds apart are each drawn a minute wide, i.e. evenly.
+  const firstHandX = box.width * (44 + 744 / detailApi.hands.length) / 800;
+  for (const [x, hand] of [[firstHandX, detailApi.hands.at(-1)], [box.width * 0.98, detailApi.hands[0]]]) {
     await chart.hover({ position: { x, y: box.height / 2 } });
     const text = await page.locator('.score-chart-detail').innerText();
     const shown = detailApi.seats.every((s) => {
@@ -577,11 +582,11 @@ async function checkHistoryReports(page, players, gameIds) {
   await setAllTimeAllPlayersFilter(page);
 
   // A break is a labelled band on the graph. Game 2's lasted seconds, too short
-  // to draw, so stretch it to 30 minutes on the way to the page.
+  // to draw, so stretch it to 9 hours on the way to the page.
   const longBreak = async (route) => {
     const res = await route.fetch();
     const json = await res.json();
-    for (const p of json.data.pauses) p.resumed_at = new Date(Date.parse(p.paused_at) + 30 * 60000).toISOString();
+    for (const p of json.data.pauses) p.resumed_at = new Date(Date.parse(p.paused_at) + 9 * 3600000).toISOString();
     await route.fulfill({ response: res, json });
   };
   await page.click(`a.game-card-action[href="#/history/game/${gameIds.n3}"]`);
@@ -591,7 +596,13 @@ async function checkHistoryReports(page, players, gameIds) {
   await page.reload();
   await page.waitForSelector('.score-chart-gap');
   const gaps = await page.locator('.score-chart-gap text').allTextContents();
-  check('game detail: break labelled on the graph', JSON.stringify(gaps) === '["Dinner · 30 min"]', JSON.stringify(gaps));
+  check('game detail: break labelled on the graph', JSON.stringify(gaps) === '["Dinner · 9h 0m"]', JSON.stringify(gaps));
+  // Drawn as 30 minutes beside one minute for each hand.
+  const { hands: g2hands } = await getGameState(page, gameIds.n3);
+  const bandWidth = Number(await page.locator('.score-chart-gap rect').getAttribute('width'));
+  const wantWidth = (744 * 30) / (30 + g2hands.length);
+  check('game detail: overnight break shortened to scale', Math.abs(bandWidth - wantWidth) < 1, `${bandWidth} vs ${wantWidth}`);
+  check('game detail: shortened break marked', (await page.locator('.score-chart-cut').count()) === 1 && (await page.locator('.chart-cut-note').count()) === 1, '');
   await page.unroute(`**/api/games/${gameIds.n3}`, longBreak);
   await page.click('a:has-text("History")');
   await page.waitForSelector('.history-page');

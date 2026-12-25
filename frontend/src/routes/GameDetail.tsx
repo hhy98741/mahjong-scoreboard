@@ -7,11 +7,13 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError } from '../api.ts';
 import { describeHand, HandHistory, signed } from '../components/HandHistory.tsx';
 import { ScoreChart } from '../components/ScoreChart.tsx';
-import type { ChartGap, ChartSection } from '../components/ScoreChart.tsx';
-import { elapsed, formatDuration, gameSpan, isNoticeable } from '../gameTime.ts';
+import type { ChartSection } from '../components/ScoreChart.tsx';
+import { elapsed, formatDuration, gameSpan, time } from '../gameTime.ts';
 import { roundLabel } from '../i18n/terms.ts';
 import type { Lang } from '../i18n/terms.ts';
 import { lang } from '../store.ts';
+import { buildTimeline, MAX_STRETCH_MIN } from '../timeline.ts';
+import type { Timeline } from '../timeline.ts';
 import { gameStatusLabel } from '../types.ts';
 import type { GameCurve, GameStatePayload } from '../types.ts';
 
@@ -19,13 +21,12 @@ interface GameDetailProps {
   id: number;
 }
 
-// One section per round played. Each point is the score after a hand, so a round
-// runs from the previous round's last point to its own last point. Its time runs
-// the same way: from when the previous round's last hand was recorded (or the
-// game started) to when its own last hand was, less any breaks. A break always
-// falls between two hands, so it belongs to exactly one round (D38).
-function roundSections(game: GameStatePayload, curve: GameCurve, lang: Lang): ChartSection[] {
-  const hands = [...game.hands].reverse(); // the API lists newest first
+// One section per round played, from the previous round's last hand (or the
+// start of the game) to its own last hand. Its time is the same stretch less any
+// breaks. A break always falls between two hands, so it belongs to exactly one
+// round (D38).
+function roundSections(game: GameStatePayload, curve: GameCurve, line: Timeline, lang: Lang): ChartSection[] {
+  const { hands, handAt } = line;
   const starts = [0, ...curve.round_boundaries.map((hn) => hands.findIndex((h) => h.hand_number === hn))];
   return starts.map((start, i) => {
     const last = (starts[i + 1] ?? hands.length) - 1;
@@ -35,34 +36,52 @@ function roundSections(game: GameStatePayload, curve: GameCurve, lang: Lang): Ch
       .filter((p) => p.resumed_at !== null && p.paused_at >= startedAt && p.paused_at < endedAt)
       .reduce((sum, p) => sum + elapsed(p.paused_at, p.resumed_at!), 0);
     return {
-      from: Math.max(0, start - 1),
-      to: last,
+      from: handAt[start - 1] ?? 0,
+      to: handAt[last]!,
       label: roundLabel(hands[start]!.round_wind, lang),
       detail: formatDuration(elapsed(startedAt, endedAt) - paused),
     };
   });
 }
 
-// The finished breaks, each in the gap between the hands it came between;
-// breaks in the same gap are added together.
-function breakGaps(game: GameStatePayload): ChartGap[] {
-  const byGap = new Map<number, { names: string[]; ms: number }>();
-  for (const p of game.pauses) {
-    if (p.resumed_at === null) continue;
-    const after = game.hands.filter((h) => h.created_at <= p.paused_at).length - 1;
-    const gap = byGap.get(after) ?? { names: [], ms: 0 };
-    if (p.note !== null && !gap.names.includes(p.note)) gap.names.push(p.note);
-    gap.ms += elapsed(p.paused_at, p.resumed_at);
-    byGap.set(after, gap);
-  }
-  return [...byGap]
-    .filter(([, { ms }]) => isNoticeable(ms))
-    .sort(([a], [b]) => a - b)
-    .map(([after, { names, ms }]) => ({
-      after,
-      name: names.join(', '),
-      detail: names.length > 0 ? formatDuration(ms) : `${formatDuration(ms)} break`,
-    }));
+function GameChart({ game, curve }: { game: GameStatePayload; curve: GameCurve }) {
+  const start = game.game.starting_points;
+  const line = buildTimeline(game);
+  const cuts = [...line.playCuts, ...line.breaks.filter((b) => b.cut).map((b) => (b.from + b.to) / 2)];
+  return (
+    <>
+      <ScoreChart
+        // Everyone begins level, so the first point is the start of the game.
+        xs={[0, ...line.handAt]}
+        series={curve.players.map((p) => ({
+          id: p.id,
+          name: p.name,
+          color: p.color,
+          points: [start, ...curve.points.map((pt) => start + (pt.totals[String(p.id)] ?? 0))],
+        }))}
+        sections={roundSections(game, curve, line, lang.value)}
+        gaps={line.breaks.map(({ from, to, pause, ms }) => ({
+          from,
+          to,
+          name: pause.note ?? '',
+          detail: pause.note === null ? `${formatDuration(ms)} break` : formatDuration(ms),
+        }))}
+        cuts={cuts}
+        baseline={start}
+        renderDetail={(i) => {
+          const point = curve.points[i - 1];
+          return point ? (
+            <HandDetail game={game} handNumber={point.hand_number} totals={point.totals} />
+          ) : (
+            <div class="hand-detail-title">
+              Start · {start} each · {time(new Date(game.game.started_at))}
+            </div>
+          );
+        }}
+      />
+      {cuts.length > 0 && <p class="chart-cut-note">{'//'} Longer than {MAX_STRETCH_MIN} min, so drawn shorter than it was</p>}
+    </>
+  );
 }
 
 // The graph's pop-up: what happened on one hand, and where it left everyone.
@@ -73,7 +92,7 @@ function HandDetail({ game, handNumber, totals }: { game: GameStatePayload; hand
   return (
     <>
       <div class="hand-detail-title">
-        Hand #{hand.hand_number} · {roundLabel(hand.round_wind, lang.value)}
+        Hand #{hand.hand_number} · {roundLabel(hand.round_wind, lang.value)} · {time(new Date(hand.created_at))}
       </div>
       <div>{describeHand(hand, nameOf, lang.value)}</div>
       <table>
@@ -141,21 +160,7 @@ export function GameDetail({ id }: GameDetailProps) {
             {curve && curve.points.length > 0 && (
               <section class="chart-section">
                 <h2>Score curve</h2>
-                <ScoreChart
-                  series={curve.players.map((p) => ({
-                    id: p.id,
-                    name: p.name,
-                    color: p.color,
-                    points: curve.points.map((pt) => game.game.starting_points + (pt.totals[String(p.id)] ?? 0)),
-                  }))}
-                  sections={roundSections(game, curve, lang.value)}
-                  gaps={breakGaps(game)}
-                  baseline={game.game.starting_points}
-                  renderDetail={(i) => {
-                    const point = curve.points[i];
-                    return point && <HandDetail game={game} handNumber={point.hand_number} totals={point.totals} />;
-                  }}
-                />
+                <GameChart game={game} curve={curve} />
                 <div class="chart-legend">
                   {curve.players.map((p) => (
                     <span key={p.id}>
