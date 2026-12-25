@@ -8,11 +8,11 @@ import { api, ApiError } from '../api.ts';
 import { describeHand, HandHistory, signed } from '../components/HandHistory.tsx';
 import { ScoreChart } from '../components/ScoreChart.tsx';
 import type { ChartSection } from '../components/ScoreChart.tsx';
-import { elapsed, formatDuration, gameSpan, time } from '../gameTime.ts';
+import { elapsed, formatDuration, formatLength, gameSpan, time } from '../gameTime.ts';
 import { roundLabel } from '../i18n/terms.ts';
 import type { Lang } from '../i18n/terms.ts';
 import { lang } from '../store.ts';
-import { buildTimeline, MAX_STRETCH_MIN } from '../timeline.ts';
+import { buildTimeline, handLengths, MAX_STRETCH_MIN } from '../timeline.ts';
 import type { Timeline } from '../timeline.ts';
 import { gameStatusLabel } from '../types.ts';
 import type { GameCurve, GameStatePayload } from '../types.ts';
@@ -95,6 +95,7 @@ function HandDetail({ game, handNumber, totals }: { game: GameStatePayload; hand
         Hand #{hand.hand_number} · {roundLabel(hand.round_wind, lang.value)} · {time(new Date(hand.created_at))}
       </div>
       <div>{describeHand(hand, nameOf, lang.value)}</div>
+      <div class="text-dim">Took {formatLength(handLengths(game).get(hand.id)!)}</div>
       <table>
         <tbody>
           {game.seats.map(({ player }) => {
@@ -196,7 +197,7 @@ export function GameDetail({ id }: GameDetailProps) {
               </section>
             )}
 
-            <HandHistory hands={game.hands} seats={game.seats} pauses={game.pauses} lang={lang.value} />
+            <HandHistory payload={game} lang={lang.value} />
           </>
         )}
       </div>

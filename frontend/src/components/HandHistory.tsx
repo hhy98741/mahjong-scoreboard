@@ -5,18 +5,19 @@
 
 import { faanLabel, t } from '../i18n/terms.ts';
 import type { Lang } from '../i18n/terms.ts';
-import { elapsed, formatDuration, isNoticeable, time } from '../gameTime.ts';
-import type { Hand, Pause, Seat } from '../types.ts';
+import { elapsed, formatLength, time } from '../gameTime.ts';
+import { handLengths } from '../timeline.ts';
+import type { GameStatePayload, Hand } from '../types.ts';
 
 interface HandHistoryProps {
-  hands: Hand[];
-  seats: Seat[];
-  pauses: Pause[];
+  payload: GameStatePayload;
   lang: Lang;
   onEdit?: (hand: Hand) => void;
 }
 
-export function HandHistory({ hands, seats, pauses, lang, onEdit }: HandHistoryProps) {
+export function HandHistory({ payload, lang, onEdit }: HandHistoryProps) {
+  const { hands, seats, pauses } = payload;
+  const lengths = handLengths(payload);
   const playerById = new Map(seats.map((s) => [s.player.id, s.player]));
   const nameOf = (id: number | null): string => (id === null ? '' : (playerById.get(id)?.name ?? `#${id}`));
 
@@ -26,16 +27,13 @@ export function HandHistory({ hands, seats, pauses, lang, onEdit }: HandHistoryP
     pauses
       .filter((p) => p.resumed_at !== null && (hands.find((h) => h.created_at <= p.paused_at) ?? null) === after)
       .reverse()
-      .map((p) => {
-        const length = elapsed(p.paused_at, p.resumed_at!);
-        return (
-          <li class="break-row" key={`break-${p.id}`}>
-            <span>
-              {p.note ?? 'Break'} · {isNoticeable(length) ? formatDuration(length) : 'under a minute'} at {time(new Date(p.paused_at))}
-            </span>
-          </li>
-        );
-      });
+      .map((p) => (
+        <li class="break-row" key={`break-${p.id}`}>
+          <span>
+            {p.note ?? 'Break'} · {formatLength(elapsed(p.paused_at, p.resumed_at!))} at {time(new Date(p.paused_at))}
+          </span>
+        </li>
+      ));
 
   return (
     <div class="hand-history-panel">
@@ -58,6 +56,7 @@ export function HandHistory({ hands, seats, pauses, lang, onEdit }: HandHistoryP
                 })}
               </div>
             </div>
+            <span class="hand-length">{formatLength(lengths.get(hand.id)!)}</span>
             {onEdit && (
               <button type="button" class="hand-edit-btn" aria-label={`Edit hand ${hand.hand_number}`} onClick={() => onEdit(hand)}>
                 Edit

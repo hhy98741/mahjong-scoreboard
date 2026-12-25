@@ -140,9 +140,7 @@ export function Scoreboard({ id }: ScoreboardProps) {
           showPoints={showPoints}
         />
         <HandHistory
-          hands={payload.hands}
-          seats={payload.seats}
-          pauses={payload.pauses}
+          payload={payload}
           lang={lang.value}
           onEdit={canEdit ? (hand) => setEditingId(hand.id) : undefined}
         />

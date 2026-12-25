@@ -25,6 +25,26 @@ export interface Timeline {
   playCuts: number[]; // middles of stretches of play that were shortened
 }
 
+/** Finished breaks taken once exactly `count` of these hands had been recorded. */
+function breaksAfter(count: number, hands: Hand[], pauses: Pause[]): Pause[] {
+  return pauses.filter((p) => p.resumed_at !== null && hands.filter((h) => h.created_at <= p.paused_at).length === count);
+}
+
+/**
+ * How long each hand took, by hand id: the time since the one before it was
+ * recorded (or the game started), less any breaks. Only the moment a hand is
+ * recorded is stored, so this includes shuffling and dealing.
+ */
+export function handLengths({ game, hands: newestFirst, pauses }: GameStatePayload): Map<number, number> {
+  const hands = [...newestFirst].reverse();
+  return new Map(
+    hands.map((hand, i) => {
+      const paused = breaksAfter(i, hands, pauses).reduce((sum, p) => sum + elapsed(p.paused_at, p.resumed_at!), 0);
+      return [hand.id, Math.max(0, elapsed(hands[i - 1]?.created_at ?? game.started_at, hand.created_at) - paused)];
+    })
+  );
+}
+
 export function buildTimeline({ game, hands: newestFirst, pauses }: GameStatePayload): Timeline {
   const hands = [...newestFirst].reverse();
   const line: Timeline = { hands, handAt: [], breaks: [], playCuts: [] };
@@ -41,17 +61,15 @@ export function buildTimeline({ game, hands: newestFirst, pauses }: GameStatePay
 
   for (let i = 0; i <= hands.length; i++) {
     const before = x;
-    // Breaks taken once i hands had been recorded.
-    for (const pause of pauses) {
-      if (pause.resumed_at === null || hands.filter((h) => h.created_at <= pause.paused_at).length !== i) continue;
+    for (const pause of breaksAfter(i, hands, pauses)) {
       play(pause.paused_at, 0);
-      const ms = elapsed(pause.paused_at, pause.resumed_at);
+      const ms = elapsed(pause.paused_at, pause.resumed_at!);
       if (isNoticeable(ms)) {
         const from = x;
         x += Math.min(ms / 60000, MAX_STRETCH_MIN);
         line.breaks.push({ from, to: x, pause, ms, cut: ms / 60000 > MAX_STRETCH_MIN });
       }
-      clock = pause.resumed_at;
+      clock = pause.resumed_at!;
     }
     const hand = hands[i];
     if (!hand) break; // only a break after the last hand can come here

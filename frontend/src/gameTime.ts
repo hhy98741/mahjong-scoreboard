@@ -39,6 +39,11 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
+/** As formatDuration, but never "0 min". */
+export function formatLength(ms: number): string {
+  return isNoticeable(ms) ? formatDuration(ms) : 'under a minute';
+}
+
 /** Whether a break is long enough to be worth showing: not "0 min". */
 export function isNoticeable(ms: number): boolean {
   return Math.round(ms / 60000) > 0;
